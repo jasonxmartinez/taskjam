@@ -42,7 +42,7 @@ export function Sidebar(props: SidebarProps) {
   return (
     <aside
       aria-label="Main"
-      className={`flex shrink-0 flex-col overflow-hidden transition-[width] duration-150 ease-out motion-reduce:transition-none ${props.collapsed ? "w-[76px] items-center pb-3 pt-4" : "w-60 px-3 pb-3 pt-4"}`}
+      className={`flex shrink-0 flex-col overflow-hidden transition-[width] duration-150 ease-out motion-reduce:transition-none ${props.collapsed ? "w-[88px] items-center pb-3 pt-4" : "w-60 px-3 pb-3 pt-4"}`}
     >
       {props.collapsed ? (
         <Rail
@@ -159,7 +159,7 @@ function Expanded({ macWindow, collapsed, onToggle, view, onView, counts, onAddT
 
 type Tip = { label: string; sub?: string; top: number; left: number; error?: boolean };
 
-/** The collapsed 76px rail: icons, project dots, tooltips on hover or keyboard focus. */
+/** The collapsed 88px rail: icons, project dots, tooltips on hover or keyboard focus. */
 function Rail({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask, settingsOpen, onSettings, update, installing, onInstall, onNewProject }: SidebarProps & { onNewProject: () => void }) {
   const { state } = useStore();
   const tree = projectTree(state);
