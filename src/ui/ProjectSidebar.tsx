@@ -1,5 +1,5 @@
 import { Ellipsis, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addProject, canNestProject, openCounts, placeProject, placeTask, projectTree, renameProject, setProjectColor } from "../model/db";
 import { DEFAULT_PROJECT_COLOR, type Project } from "../model/types";
 import { useStore } from "../store";
@@ -41,10 +41,13 @@ export function ProjectSidebar({
   activeId,
   onSelect,
   itemClass,
+  createSignal = 0,
 }: {
   activeId: string | null;
   onSelect: (id: string) => void;
   itemClass: (active: boolean) => string;
+  /** Changing this opens the New project name field (used by the collapsed rail). */
+  createSignal?: number;
 }) {
   const { state, apply } = useStore();
   const tree = projectTree(state);
@@ -56,6 +59,10 @@ export function ProjectSidebar({
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
   const [taskOver, setTaskOver] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (createSignal) setCreating({ parentId: null, color: DEFAULT_PROJECT_COLOR });
+  }, [createSignal]);
 
   const run = (fn: Parameters<typeof apply>[0]) => setError(apply(fn));
 
@@ -172,11 +179,11 @@ export function ProjectSidebar({
           >
             <ColorDot color={p.color} className="!h-[9px] !w-[9px]" />
             <span className="min-w-0 truncate">{p.name}</span>
-            <span className="ml-auto text-xs font-normal text-ink-muted group-hover:opacity-0">{counts.get(p.id) || ""}</span>
+            <span className="ml-auto text-xs font-normal text-ink-muted group-hover:opacity-0 group-has-focus-visible:opacity-0">{counts.get(p.id) || ""}</span>
           </button>
         )}
         {renaming !== p.id && (
-          <div className="absolute right-1.5 flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          <div className="absolute right-1.5 flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 group-has-focus-visible:opacity-100">
             {!child && (
               <button className="rounded p-0.5 text-ink-muted hover:text-ink" title="New subproject" aria-label={`New subproject in ${p.name}`} onClick={() => setCreating({ parentId: p.id, color: DEFAULT_PROJECT_COLOR })}>
                 <Plus size={14} strokeWidth={1.75} aria-hidden />
