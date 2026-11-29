@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { notify } from "../platform";
 import type { Settings } from "../settings";
+import { visibleTasks } from "../model/db";
 import type { AppState } from "../model/types";
 import { dueNow, remindersFor } from "./schedule";
 
@@ -30,7 +31,7 @@ export function useReminders(state: AppState, settings: Settings, onOpen: (taskI
     const check = () => {
       const now = Date.now();
       const fired = loadFired();
-      const reminders = remindersFor(stateRef.current.tasks, { dateOnlyTime: settingsRef.current.dateOnlyReminderTime });
+      const reminders = remindersFor(visibleTasks(stateRef.current), { dateOnlyTime: settingsRef.current.dateOnlyReminderTime });
       const due = dueNow(reminders, new Set(Object.keys(fired)), now);
       for (const r of due) {
         fired[r.key] = now;

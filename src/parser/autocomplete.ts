@@ -1,3 +1,4 @@
+import { hiddenProjectIds } from "../model/db";
 import { INBOX_ID, type AppState, type Project } from "../model/types";
 import { parseQuickAdd } from "./quickAdd";
 
@@ -46,7 +47,8 @@ function ranked<T>(items: T[], name: (t: T) => string, query: string): T[] {
 
 /** Projects in sidebar order: each parent followed by its subprojects. */
 function projectsInOrder(s: AppState): Project[] {
-  const live = s.projects.filter((p) => !p.archived);
+  const hidden = hiddenProjectIds(s);
+  const live = s.projects.filter((p) => !hidden.has(p.id));
   const top = live.filter((p) => !p.parentId).sort((a, b) => (a.id === INBOX_ID ? -1 : b.id === INBOX_ID ? 1 : a.order - b.order));
   return top.flatMap((p) => [p, ...live.filter((c) => c.parentId === p.id).sort((a, b) => a.order - b.order)]);
 }
@@ -109,9 +111,10 @@ export function completeAt(input: string, caret: number, state: AppState, defaul
     const parsed = parseQuickAdd(rest, state);
     const projectId = parsed.projectId ?? (parsed.unresolvedProject ? null : defaultProjectId ?? null);
     const projects = new Map(state.projects.map((p) => [p.id, p]));
+    const hidden = hiddenProjectIds(state);
     const pool = state.sections
       .filter((s) => (projectId && projectId !== INBOX_ID ? s.projectId === projectId : !parsed.unresolvedProject))
-      .filter((s) => !projects.get(s.projectId)?.archived)
+      .filter((s) => !hidden.has(s.projectId))
       .sort((a, b) => a.order - b.order);
     const hasProjectToken = parsed.tokens.some((t) => t.type === "project");
     items = ranked(pool, (s) => s.name, q).map((s) => {

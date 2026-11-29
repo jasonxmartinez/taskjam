@@ -96,6 +96,76 @@ export function placeProject(s: AppState, id: string, to: { parentId: string | n
   return { ...s, projects: s.projects.map((p) => (order.has(p.id) ? { ...p, ...order.get(p.id)! } : p)) };
 }
 
+// ---------- archive & delete ----------
+
+/** Ids of projects that are out of sight: archived, or under an archived parent. */
+export function hiddenProjectIds(s: AppState): Set<string> {
+  const archived = new Set(s.projects.filter((p) => p.archived).map((p) => p.id));
+  return new Set(s.projects.filter((p) => archived.has(p.id) || (p.parentId !== null && archived.has(p.parentId))).map((p) => p.id));
+}
+
+/** Tasks that belong to visible projects; archived projects' tasks stay out of Today, Calendar and reminders. */
+export function visibleTasks(s: AppState): Task[] {
+  const hidden = hiddenProjectIds(s);
+  return hidden.size ? s.tasks.filter((t) => !hidden.has(t.projectId)) : s.tasks;
+}
+
+/** The project plus its subprojects. */
+function withChildren(s: AppState, id: string): Set<string> {
+  return new Set([id, ...s.projects.filter((p) => p.parentId === id).map((p) => p.id)]);
+}
+
+function stopTimersIn(tasks: Task[], projectIds: Set<string>, now: number): Task[] {
+  return tasks.map((t) => (t.timerStartedAt && projectIds.has(t.projectId) ? stopped(t, now) : t));
+}
+
+/** Hides a project with its subprojects and tasks, keeping the data. Running timers on its tasks stop. */
+export function archiveProject(s: AppState, id: string, now = Date.now()): AppState {
+  if (id === INBOX_ID) throw new Error("Inbox cannot be archived");
+  if (!byId(s.projects, id)) throw new Error("Project not found");
+  return {
+    ...s,
+    projects: s.projects.map((p) => (p.id === id ? { ...p, archived: true } : p)),
+    tasks: stopTimersIn(s.tasks, withChildren(s, id), now),
+  };
+}
+
+/**
+ * Brings an archived project back with its subprojects and tasks. A subproject under an
+ * archived parent can't show on its own, so the parent comes back too.
+ */
+export function restoreProject(s: AppState, id: string): AppState {
+  const project = byId(s.projects, id);
+  if (!project) throw new Error("Project not found");
+  const back = new Set([id, ...(project.parentId ? [project.parentId] : [])]);
+  // Archiving never renumbers, so a restored project goes back to the slot it had.
+  return { ...s, projects: s.projects.map((p) => (back.has(p.id) ? { ...p, archived: false } : p)) };
+}
+
+/** What deleting a project would remove, for the confirmation. Counts subtasks too. */
+export function deleteSummary(s: AppState, id: string): { subprojects: string[]; open: number; completed: number } {
+  const ids = withChildren(s, id);
+  const tasks = s.tasks.filter((t) => ids.has(t.projectId));
+  return {
+    subprojects: s.projects.filter((p) => p.parentId === id).sort((a, b) => a.order - b.order).map((p) => p.name),
+    open: tasks.filter((t) => !t.completedAt).length,
+    completed: tasks.filter((t) => t.completedAt).length,
+  };
+}
+
+/** Removes a project, its subprojects, their sections and all their tasks, completed ones too. */
+export function deleteProject(s: AppState, id: string): AppState {
+  if (id === INBOX_ID) throw new Error("Inbox cannot be deleted");
+  if (!byId(s.projects, id)) throw new Error("Project not found");
+  const ids = withChildren(s, id);
+  return {
+    ...s,
+    projects: s.projects.filter((p) => !ids.has(p.id)),
+    sections: s.sections.filter((x) => !ids.has(x.projectId)),
+    tasks: s.tasks.filter((t) => !ids.has(t.projectId)),
+  };
+}
+
 // ---------- sections ----------
 
 export function addSection(
@@ -340,7 +410,7 @@ export function inboxTasks(s: AppState): Task[] {
 }
 
 export function todayTasks(s: AppState, today: string): { overdue: Task[]; today: Task[] } {
-  const live = s.tasks.filter((t) => open(t) && !t.parentId && t.dueDate);
+  const live = visibleTasks(s).filter((t) => open(t) && !t.parentId && t.dueDate);
   return {
     overdue: live.filter((t) => t.dueDate! < today).sort(sortTasks),
     today: live.filter((t) => t.dueDate === today).sort(sortTasks),
@@ -349,7 +419,7 @@ export function todayTasks(s: AppState, today: string): { overdue: Task[]; today
 
 /** Tasks finished today that were on Today; they stay there, struck through, until tomorrow. */
 export function doneToday(s: AppState, today: string, now = Date.now()): Task[] {
-  return s.tasks
+  return visibleTasks(s)
     .filter((t) => t.completedAt && !t.parentId && t.dueDate && t.dueDate <= today && localDate(new Date(t.completedAt)) === localDate(new Date(now)))
     .sort((a, b) => a.completedAt! - b.completedAt!);
 }
@@ -358,7 +428,7 @@ export function doneToday(s: AppState, today: string, now = Date.now()): Task[] 
 export function deadlinesSoon(s: AppState, today: string, days = 3): Task[] {
   const [y, m, d] = today.split("-").map(Number);
   const last = localDate(new Date(y, m - 1, d + days));
-  return s.tasks
+  return visibleTasks(s)
     .filter((t) => open(t) && !t.parentId && t.deadline && t.deadline >= today && t.deadline <= last && !(t.dueDate && t.dueDate <= today))
     .sort((a, b) => a.deadline!.localeCompare(b.deadline!) || a.priority - b.priority);
 }

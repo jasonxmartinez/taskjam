@@ -1,12 +1,14 @@
 import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { addSection, deadlinesSoon, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, todayTasks, updateTask } from "../model/db";
+import { addProject, addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, todayTasks, updateTask } from "../model/db";
 import type { Priority, Task } from "../model/types";
 import { useStore } from "../store";
 import { ColorPicker } from "./ColorPicker";
 import { Backdrop, Dot, GroupHeader, ICON, ViewTitle } from "./common";
 import { longDate } from "./format";
-import { TASK_MIME } from "./ProjectSidebar";
+import { NameField, TASK_MIME } from "./ProjectSidebar";
+import { ProjectMenu } from "./ProjectMenu";
+import { useProjectActions } from "./projectActions";
 import { TaskRow, type RowContext } from "./TaskRow";
 
 /** How a task detail opens: plain, with Move to showing, or with the Due field open. */
@@ -193,7 +195,10 @@ export function TodayView({ onOpen }: { onOpen: OnOpen }) {
             action={
               <button
                 className="tj-btn tj-btn-secondary tj-btn-sm"
-                onClick={() => apply((s) => ({ ...s, tasks: s.tasks.map((t) => (!t.completedAt && !t.parentId && t.dueDate && t.dueDate < today ? { ...t, dueDate: today } : t)) }))}
+                onClick={() => apply((s) => {
+                  const ids = new Set(overdue.map((t) => t.id));
+                  return { ...s, tasks: s.tasks.map((t) => (ids.has(t.id) ? { ...t, dueDate: today } : t)) };
+                })}
               >
                 Reschedule all to today
               </button>
@@ -221,9 +226,11 @@ function ProjectTitle({ projectId }: { projectId: string }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [menu, setMenu] = useState<null | "menu" | "color">(null);
+  const [creatingSub, setCreatingSub] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const project = state.projects.find((p) => p.id === projectId)!;
   const parent = project.parentId ? state.projects.find((p) => p.id === project.parentId) : null;
+  const archived = hiddenProjectIds(state).has(projectId);
   const startRename = () => {
     setDraft(project.name);
     setEditing(true);
@@ -264,27 +271,24 @@ function ProjectTitle({ projectId }: { projectId: string }) {
             </button>
           </h1>
         )}
-        <button
+        {!archived && <button
           aria-label="Project options"
           aria-expanded={menu === "menu"}
           onClick={() => setMenu(menu === "menu" ? null : "menu")}
           className="ml-auto flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-hover"
         >
           <Ellipsis {...ICON} />
-        </button>
+        </button>}
       </div>
       {error && <div className="text-xs text-danger">{error}</div>}
-      {menu && (
+      {menu === "menu" && (
+        <ProjectMenu project={project} className="right-0 top-full mt-1" onClose={() => setMenu(null)} onRename={startRename} onNewSubproject={() => setCreatingSub(true)} />
+      )}
+      {menu === "color" && (
         <>
           <Backdrop onClose={() => setMenu(null)} />
-          <div className={`tj-pop tj-anim-pop absolute top-full z-40 mt-1 p-2 ${menu === "menu" ? "right-0 w-56" : "left-0"}`}>
-            {menu === "menu" && (
-              <button className="w-full rounded-md px-2 py-1.5 text-left hover:bg-surface-hover" onClick={startRename}>
-                Rename
-              </button>
-            )}
+          <div className="tj-pop tj-anim-pop absolute left-0 top-full z-40 mt-1 p-2">
             <div className="px-2 py-1">
-              {menu === "menu" && <div className="mb-1.5 text-xs text-ink-muted">Color</div>}
               <ColorPicker
                 value={project.color}
                 onChange={(c) => {
@@ -295,6 +299,42 @@ function ProjectTitle({ projectId }: { projectId: string }) {
             </div>
           </div>
         </>
+      )}
+      {creatingSub && (
+        <div className="mt-3 w-60">
+          <NameField
+            initial=""
+            placeholder="Subproject name"
+            onDone={(name) => {
+              setCreatingSub(false);
+              if (name) setError(apply((s) => addProject(s, { name, parentId: projectId }).state));
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Shown on an archived project opened from All projects. */
+function ArchivedNote({ projectId }: { projectId: string }) {
+  const { state } = useStore();
+  const actions = useProjectActions();
+  const project = state.projects.find((p) => p.id === projectId)!;
+  const parent = project.parentId ? state.projects.find((p) => p.id === project.parentId) : null;
+  const viaParent = !project.archived && parent?.archived;
+  return (
+    <div role="note" className="mt-4 flex flex-wrap items-center gap-3 rounded-[10px] border border-line bg-surface-sidebar px-4 py-3 text-sm">
+      <span className="min-w-0 flex-1">
+        {viaParent ? `Archived with ${parent!.name}.` : "This project is archived."} It stays out of the sidebar, Today, Calendar and reminders.
+      </span>
+      <button className="tj-btn tj-btn-secondary tj-btn-sm" onClick={() => actions.restore(viaParent ? parent!.id : projectId)}>
+        Restore
+      </button>
+      {!viaParent && (
+        <button className="tj-btn tj-btn-sm text-danger" onClick={() => actions.askDelete(projectId)}>
+          Delete…
+        </button>
       )}
     </div>
   );
@@ -314,6 +354,7 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
   return (
     <div onDragEnd={() => setDropAt(null)}>
       <ProjectTitle key={projectId} projectId={projectId} />
+      {hiddenProjectIds(state).has(projectId) && <ArchivedNote projectId={projectId} />}
       <div className="mt-3">
         <List tasks={unsectioned} target={{ projectId, sectionId: null }} empty={sections.length || subprojects.length ? undefined : "No tasks yet. Press Q to add one."} {...dnd} />
       </div>

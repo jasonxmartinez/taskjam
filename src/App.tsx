@@ -12,6 +12,8 @@ import { QuickAdd, type QuickAddDefaults } from "./ui/QuickAdd";
 import { TaskDetail } from "./ui/TaskDetail";
 import { Sidebar, type View } from "./ui/Sidebar";
 import { useSidebarState } from "./ui/sidebarState";
+import { AllProjectsView } from "./ui/AllProjectsView";
+import { ProjectActionsProvider } from "./ui/projectActions";
 import { InboxView, ProjectView, TodayView, type OpenMode } from "./ui/Views";
 
 export function App() {
@@ -100,7 +102,13 @@ export function App() {
     setQuick(true);
   };
 
+  // Leave a project that was just archived or deleted (or whose parent was).
+  const onProjectsRemoved = useCallback((ids: string[]) => {
+    setView((v) => (v.kind === "project" && ids.includes(v.id) ? { kind: "inbox" } : v));
+  }, []);
+
   return (
+    <ProjectActionsProvider onRemoved={onProjectsRemoved}>
     <div data-tauri-drag-region className="flex h-screen bg-surface-sidebar text-ink">
       <Sidebar
         collapsed={sidebar.collapsed}
@@ -127,6 +135,7 @@ export function App() {
           {view.kind === "today" && <TodayView onOpen={openTask} />}
           {view.kind === "calendar" && <CalendarView onOpen={setOpen} onQuickAdd={(d) => openQuick(d)} />}
           {view.kind === "stats" && <StatsView settings={settings} />}
+          {view.kind === "projects" && <AllProjectsView onOpen={(id) => setView({ kind: "project", id })} />}
           {view.kind === "project" && <ProjectView projectId={view.id} onOpen={openTask} />}
         </div>
       </main>
@@ -134,5 +143,6 @@ export function App() {
       {showSettings && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} onGoogleChange={() => setGoogleVersion((v) => v + 1)} onUpdateFound={setUpdate} />}
       {open && <TaskDetail key={open.id} id={open.id} mode={open.mode} onClose={() => setOpen(null)} onOpen={(id) => setOpen(id)} />}
     </div>
+    </ProjectActionsProvider>
   );
 }

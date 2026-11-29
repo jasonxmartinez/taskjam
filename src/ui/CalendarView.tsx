@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { addDays, dayRange, DEFAULT_BLOCK_MIN, dragStartMinutes, formatDuration, HOUR_PX, layoutBlocks, minutesToTime, resizeDuration, snapMinutes, timeToMinutes } from "../calendar/layout";
 import { eventsForDay, type CalEvent } from "../google/events";
 import { useGoogleEvents } from "../google/useGoogleEvents";
-import { localDate, updateTask } from "../model/db";
+import { localDate, updateTask, visibleTasks } from "../model/db";
 import type { Task } from "../model/types";
 import { useStore } from "../store";
 import { ICON } from "./common";
@@ -80,7 +80,7 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
     return () => clearInterval(id);
   }, []);
 
-  const open = state.tasks.filter((t) => !t.completedAt && !t.parentId);
+  const open = visibleTasks(state).filter((t) => !t.completedAt && !t.parentId);
   const tint = (t: Task) => tintFor(state.projects.find((p) => p.id === t.projectId)?.color);
   const move = (id: string, date: string, time: string | null) =>
     apply((s) => updateTask(s, id, { dueDate: date, dueTime: time }));
