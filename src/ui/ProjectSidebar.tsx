@@ -1,9 +1,10 @@
-import { Ellipsis, Plus } from "lucide-react";
+import { ChevronRight, Ellipsis, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { addProject, canNestProject, openCounts, placeProject, placeTask, projectTree, renameProject, setProjectColor } from "../model/db";
+import { addProject, canNestProject, openCounts, placeProject, placeTask, projectTree, renameProject } from "../model/db";
 import { DEFAULT_PROJECT_COLOR, type Project } from "../model/types";
 import { useStore } from "../store";
 import { ColorDot, ColorPicker } from "./ColorPicker";
+import { ProjectMenu } from "./ProjectMenu";
 
 export const TASK_MIME = "text/task";
 const PROJECT_MIME = "text/project";
@@ -12,7 +13,7 @@ type Zone = "before" | "after" | "inside";
 type Drop = { id: string; zone: Zone } | null;
 
 /** Inline name field used for creating and renaming. */
-function NameField({ initial, placeholder, onDone }: { initial: string; placeholder: string; onDone: (name: string | null) => void }) {
+export function NameField({ initial, placeholder, onDone }: { initial: string; placeholder: string; onDone: (name: string | null) => void }) {
   const [name, setName] = useState(initial);
   const done = useRef(false);
   const finish = (value: string | null) => {
@@ -42,12 +43,18 @@ export function ProjectSidebar({
   onSelect,
   itemClass,
   createSignal = 0,
+  allActive = false,
+  onAll,
 }: {
   activeId: string | null;
   onSelect: (id: string) => void;
   itemClass: (active: boolean) => string;
   /** Changing this opens the New project name field (used by the collapsed rail). */
   createSignal?: number;
+  /** The All projects view is open. */
+  allActive?: boolean;
+  /** Opens All projects (the Projects heading). */
+  onAll: () => void;
 }) {
   const { state, apply } = useStore();
   const tree = projectTree(state);
@@ -55,7 +62,7 @@ export function ProjectSidebar({
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ parentId: string | null; color: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [menu, setMenu] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
   const [taskOver, setTaskOver] = useState<string | null>(null);
@@ -189,30 +196,22 @@ export function ProjectSidebar({
                 <Plus size={14} strokeWidth={1.75} aria-hidden />
               </button>
             )}
-            <button className="rounded p-0.5 text-ink-muted hover:text-ink" title="Edit project" aria-label={`Edit ${p.name}`} onClick={() => setMenu(menu === p.id ? null : p.id)}>
+            <button className="rounded p-0.5 text-ink-muted hover:text-ink" title="Edit project" aria-label={`Edit ${p.name}`} onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu(menu?.id === p.id ? null : { id: p.id, top: Math.min(r.bottom + 6, window.innerHeight - 290), left: r.left - 6 });
+              }}>
               <Ellipsis size={14} strokeWidth={1.75} aria-hidden />
             </button>
           </div>
         )}
-        {menu === p.id && (
-          <>
-            <div className="fixed inset-0 z-20" onClick={() => setMenu(null)} />
-            <div className="tj-pop tj-anim-pop absolute left-4 top-full z-30 mt-1 w-56 space-y-2 p-2" style={{ transformOrigin: "top left" }}>
-              <button
-                className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-hover"
-                onClick={() => {
-                  setMenu(null);
-                  setRenaming(p.id);
-                }}
-              >
-                Rename
-              </button>
-              <div className="px-2">
-                <div className="mb-1 text-xs text-ink-muted">Color</div>
-                <ColorPicker value={p.color} onChange={(c) => run((s) => setProjectColor(s, p.id, c))} />
-              </div>
-            </div>
-          </>
+        {menu?.id === p.id && (
+          <ProjectMenu
+            project={p}
+            at={{ top: menu.top, left: menu.left }}
+            onClose={() => setMenu(null)}
+            onRename={() => setRenaming(p.id)}
+            onNewSubproject={() => setCreating({ parentId: p.id, color: DEFAULT_PROJECT_COLOR })}
+          />
         )}
       </div>
     );
@@ -237,8 +236,16 @@ export function ProjectSidebar({
 
   return (
     <>
-      <div className="tj-label flex items-center justify-between px-3 pb-2 pt-5">
-        Projects
+      <div className="tj-label flex items-center justify-between gap-1.5 pb-1 pl-1 pr-3 pt-[18px]">
+        <button
+          className={`flex h-7 flex-1 items-center gap-1.5 rounded-[10px] px-2 text-left ${allActive ? "bg-[var(--nav-active)] text-ink shadow-raised" : "hover:bg-surface-hover hover:text-ink"}`}
+          aria-current={allActive ? "page" : undefined}
+          title="All projects and archive"
+          onClick={onAll}
+        >
+          Projects
+          <ChevronRight size={12} strokeWidth={1.75} aria-hidden />
+        </button>
         <button className="rounded p-0.5 hover:text-ink" title="New project" aria-label="New project" onClick={() => setCreating({ parentId: null, color: DEFAULT_PROJECT_COLOR })}>
           <Plus size={14} strokeWidth={1.75} aria-hidden />
         </button>

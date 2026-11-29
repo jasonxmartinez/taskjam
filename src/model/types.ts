@@ -9,6 +9,7 @@ export interface Project {
   /** Null for top-level projects. Only one level of nesting is allowed. */
   parentId: string | null;
   order: number;
+  /** Archived projects (and every subproject under one) are hidden but keep their data. */
   archived: boolean;
 }
 

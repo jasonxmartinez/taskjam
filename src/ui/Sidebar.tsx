@@ -7,7 +7,7 @@ import { useStore } from "../store";
 import { ICON } from "./common";
 import { ProjectSidebar, TASK_MIME } from "./ProjectSidebar";
 
-export type View = { kind: "inbox" } | { kind: "today" } | { kind: "calendar" } | { kind: "stats" } | { kind: "project"; id: string };
+export type View = { kind: "inbox" } | { kind: "today" } | { kind: "calendar" } | { kind: "stats" } | { kind: "projects" } | { kind: "project"; id: string };
 type NavKind = "inbox" | "today" | "calendar" | "stats";
 
 export interface SidebarProps {
@@ -138,7 +138,7 @@ function Expanded({ macWindow, collapsed, onToggle, view, onView, counts, onAddT
           );
         })}
         {drop.error && <div className="px-3 text-xs text-danger">{drop.error}</div>}
-        <ProjectSidebar activeId={view.kind === "project" ? view.id : null} onSelect={(id) => onView({ kind: "project", id })} itemClass={item} createSignal={createSignal} />
+        <ProjectSidebar activeId={view.kind === "project" ? view.id : null} onSelect={(id) => onView({ kind: "project", id })} itemClass={item} createSignal={createSignal} allActive={view.kind === "projects"} onAll={() => onView({ kind: "projects" })} />
       </nav>
       {update && (
         <div className="mt-2 shrink-0 rounded-[10px] bg-accent-soft p-3 text-sm">

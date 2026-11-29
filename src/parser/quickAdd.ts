@@ -1,6 +1,6 @@
 import * as chrono from "chrono-node";
 import { INBOX_ID, type AppState, type Priority } from "../model/types";
-import { localDate } from "../model/db";
+import { hiddenProjectIds, localDate } from "../model/db";
 
 export type TokenType = "project" | "section" | "priority" | "label" | "due" | "deadline" | "recurrence" | "duration";
 
@@ -106,7 +106,8 @@ export function parseQuickAdd(input: string, state: AppState, opts: ParseOptions
     }
   }
   if (projectRef) {
-    const live = state.projects.filter((p) => !p.archived && p.id !== INBOX_ID);
+    const hidden = hiddenProjectIds(state);
+    const live = state.projects.filter((p) => !hidden.has(p.id) && p.id !== INBOX_ID);
     let project = null as (typeof live)[number] | null;
     if (projectRef.length === 2) {
       const parent = resolve(live.filter((p) => !p.parentId), projectRef[0]);
