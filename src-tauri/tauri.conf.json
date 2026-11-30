@@ -16,7 +16,7 @@
         "title": "Todojam",
         "width": 1200,
         "height": 800,
-        "minWidth": 800,
+        "minWidth": 440,
         "minHeight": 560,
         "dragDropEnabled": false,
         "titleBarStyle": "Overlay",
