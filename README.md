@@ -12,7 +12,8 @@ A personal, Todoist-style task manager. Local-first, no subscription.
 - New project page: the sidebar `+`, the collapsed rail `+`, Add project in All projects, a project's `+` and New subproject all open one page in the main area (name, color, optional parent). Enter creates and opens the project; Escape or Cancel goes back.
 - Subtasks (one level) with every task field.
 - Task timer: play/pause, auto-stop on complete, editable h:mm:ss, one running at a time.
-- Calendar: 3/4/5-day view (opens on 3), drag to reschedule, drag a task's bottom edge to change its duration (15-minute steps), click a slot to add.
+- Calendar: 3/4/5-day view (opens on 3); in windows under 640px wide it shows one day with a Monday-to-Sunday week strip to pick the day, and hides the 3/4/5 switch. The rest of the app also fits down to 440px: 20px content padding, task details wrapping, and dialogs and menus kept 12px from the window edges.
+- Calendar (all widths): drag to reschedule, drag a task's bottom edge to change its duration (15-minute steps), click a slot to add.
 - Reminders: 10 minutes before every timed task by default (editable per task and in Settings); date-only tasks remind at 9:00 AM. Each reminder fires once.
 - Stats: completed today/this week/this month against your goals (5 a day, 30 a week by default), streak, a 28-day chart, and completions and tracked time by project.
 - Google Calendar events (Mac app): read-only, from every calendar you have turned on, shown in the Calendar view with a hide/show checkbox. Setup: [docs/google-calendar-setup.md](docs/google-calendar-setup.md).

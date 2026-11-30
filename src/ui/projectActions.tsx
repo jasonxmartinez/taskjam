@@ -103,7 +103,7 @@ export function ProjectActionsProvider({ children, onRemoved, onNewProject }: { 
         />
       )}
       {toast && (
-        <div role="status" className="tj-anim-pop fixed bottom-6 left-1/2 z-50 flex w-[min(440px,calc(100vw-32px))] -translate-x-1/2 items-center justify-between gap-4 rounded-[10px] bg-ink px-4 py-2.5 text-sm text-surface shadow-overlay">
+        <div role="status" className="tj-anim-pop fixed bottom-6 left-1/2 z-50 flex w-[min(440px,calc(100vw-24px))] -translate-x-1/2 items-center justify-between gap-4 rounded-[10px] bg-ink px-4 py-2.5 text-sm text-surface shadow-overlay">
           <span className="truncate">{toast.text}</span>
           {toast.undo && (
             <button
@@ -140,7 +140,7 @@ function DeleteDialog({ id, onClose, onArchive, onDelete }: { id: string; onClos
   if (!project) return null;
   const line = deleteLine(deleteSummary(state, id));
   return (
-    <div className="tj-anim-fade fixed inset-0 z-50 flex items-center justify-center bg-scrim px-4" onClick={onClose}>
+    <div className="tj-anim-fade fixed inset-0 z-50 flex items-center justify-center bg-scrim px-3" onClick={onClose}>
       <div
         role="alertdialog"
         aria-modal="true"

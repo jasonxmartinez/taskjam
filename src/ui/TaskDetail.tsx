@@ -68,7 +68,7 @@ export function TaskDetail({ id, mode, onClose, onOpen }: { id: string; mode?: O
   );
 
   return (
-    <div className="tj-anim-fade fixed inset-0 z-40 flex items-start justify-center bg-scrim px-4 pt-[8vh]" onClick={onClose}>
+    <div className="tj-anim-fade fixed inset-0 z-40 flex items-start justify-center bg-scrim px-3 pt-[8vh]" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -117,7 +117,7 @@ export function TaskDetail({ id, mode, onClose, onOpen }: { id: string; mode?: O
           )}
         </div>
 
-        <div className="overflow-y-auto px-6 pb-5 pt-5">
+        <div className="overflow-y-auto px-4 pb-5 pt-5 sm:px-6">
           {/* Title */}
           <div className="flex items-center gap-3">
             <Checkbox task={task} size={22} onToggle={() => run((s) => (done ? uncompleteTask(s, task.id) : completeTask(s, task.id)))} />
