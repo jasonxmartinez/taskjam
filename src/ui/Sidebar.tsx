@@ -5,15 +5,23 @@ import { INBOX_ID } from "../model/types";
 import type { AppUpdate } from "../platform";
 import { useStore } from "../store";
 import { ICON } from "./common";
+import { useProjectActions } from "./projectActions";
 import { ProjectSidebar, TASK_MIME } from "./ProjectSidebar";
 
-export type View = { kind: "inbox" } | { kind: "today" } | { kind: "calendar" } | { kind: "stats" } | { kind: "projects" } | { kind: "project"; id: string };
+export type View =
+  | { kind: "inbox" }
+  | { kind: "today" }
+  | { kind: "calendar" }
+  | { kind: "stats" }
+  | { kind: "projects" }
+  | { kind: "project"; id: string }
+  /** The blank New project page; `back` is where Cancel and Escape return to. */
+  | { kind: "newProject"; parentId: string | null; back: View };
 type NavKind = "inbox" | "today" | "calendar" | "stats";
 
 export interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
-  onExpand: () => void;
   /** Leave room for the Mac window buttons, which sit inside the sidebar. */
   macWindow: boolean;
   view: View;
@@ -37,24 +45,12 @@ const NAV: { kind: NavKind; label: string; icon: (size: number) => ReactNode }[]
 const tasksLabel = (n: number) => `${n} ${n === 1 ? "task" : "tasks"}`;
 
 export function Sidebar(props: SidebarProps) {
-  // Bumped when New project is picked on the rail, so the expanded list opens its name field.
-  const [createSignal, setCreateSignal] = useState(0);
   return (
     <aside
       aria-label="Main"
       className={`flex shrink-0 flex-col overflow-hidden transition-[width] duration-150 ease-out motion-reduce:transition-none ${props.collapsed ? "w-[88px] items-center pb-3 pt-4" : "w-60 px-3 pb-3 pt-4"}`}
     >
-      {props.collapsed ? (
-        <Rail
-          {...props}
-          onNewProject={() => {
-            props.onExpand();
-            setCreateSignal((n) => n + 1);
-          }}
-        />
-      ) : (
-        <Expanded {...props} createSignal={createSignal} />
-      )}
+      {props.collapsed ? <Rail {...props} /> : <Expanded {...props} />}
     </aside>
   );
 }
@@ -95,7 +91,7 @@ function useTaskDrop(onOver?: (el: HTMLElement | null, id: string | null) => voi
   return { over, error, props };
 }
 
-function Expanded({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask, settingsOpen, onSettings, update, installing, onInstall, createSignal }: SidebarProps & { createSignal: number }) {
+function Expanded({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask, settingsOpen, onSettings, update, installing, onInstall }: SidebarProps) {
   const drop = useTaskDrop();
   const item = (active: boolean) =>
     `flex h-[34px] w-full items-center gap-2.5 rounded-[10px] px-3 text-left ${active ? "bg-[var(--nav-active)] font-medium shadow-raised" : "hover:bg-surface-hover"}`;
@@ -138,7 +134,7 @@ function Expanded({ macWindow, collapsed, onToggle, view, onView, counts, onAddT
           );
         })}
         {drop.error && <div className="px-3 text-xs text-danger">{drop.error}</div>}
-        <ProjectSidebar activeId={view.kind === "project" ? view.id : null} onSelect={(id) => onView({ kind: "project", id })} itemClass={item} createSignal={createSignal} allActive={view.kind === "projects"} onAll={() => onView({ kind: "projects" })} />
+        <ProjectSidebar activeId={view.kind === "project" ? view.id : null} onSelect={(id) => onView({ kind: "project", id })} itemClass={item} allActive={view.kind === "projects"} onAll={() => onView({ kind: "projects" })} />
       </nav>
       {update && (
         <div className="mt-2 shrink-0 rounded-[10px] bg-accent-soft p-3 text-sm">
@@ -160,8 +156,9 @@ function Expanded({ macWindow, collapsed, onToggle, view, onView, counts, onAddT
 type Tip = { label: string; sub?: string; top: number; left: number; error?: boolean };
 
 /** The collapsed 88px rail: icons, project dots, tooltips on hover or keyboard focus. */
-function Rail({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask, settingsOpen, onSettings, update, installing, onInstall, onNewProject }: SidebarProps & { onNewProject: () => void }) {
+function Rail({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask, settingsOpen, onSettings, update, installing, onInstall }: SidebarProps) {
   const { state } = useStore();
+  const actions = useProjectActions();
   const tree = projectTree(state);
   const projectCounts = openCounts(state);
   const [tip, setTip] = useState<Tip | null>(null);
@@ -274,10 +271,11 @@ function Rail({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask,
           <button
             type="button"
             aria-label="New project"
-            className="flex h-[34px] w-11 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-surface-hover hover:text-ink"
+            aria-current={view.kind === "newProject" ? "page" : undefined}
+            className={`flex h-[34px] w-11 shrink-0 items-center justify-center rounded-[10px] ${view.kind === "newProject" ? "bg-[var(--nav-active)] text-ink shadow-raised" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}
             onClick={() => {
               setTip(null);
-              onNewProject();
+              actions.newProject();
             }}
             {...tipProps("New project")}
           >

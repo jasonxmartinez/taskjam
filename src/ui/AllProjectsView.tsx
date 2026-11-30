@@ -1,6 +1,6 @@
 import { Ellipsis, Plus, Search } from "lucide-react";
 import { useState } from "react";
-import { addProject, openCounts, renameProject } from "../model/db";
+import { openCounts, renameProject } from "../model/db";
 import { INBOX_ID, type AppState, type Project } from "../model/types";
 import { useStore } from "../store";
 import { Backdrop, Dot, ICON } from "./common";
@@ -37,7 +37,6 @@ export function AllProjectsView({ onOpen }: { onOpen: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [creating, setCreating] = useState<{ parentId: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const counts = openCounts(state);
@@ -46,20 +45,6 @@ export function AllProjectsView({ onOpen }: { onOpen: (id: string) => void }) {
   const parentName = (p: Project) => (p.parentId ? state.projects.find((x) => x.id === p.parentId)?.name : undefined);
   const rows = q ? all.filter(({ project }) => project.name.toLowerCase().includes(q)) : all;
   const heading = archived ? `${all.length} archived ${all.length === 1 ? "project" : "projects"}` : `${all.length} ${all.length === 1 ? "project" : "projects"}`;
-
-  const newField = (parentId: string | null) =>
-    creating && creating.parentId === parentId ? (
-      <div className={`flex min-h-12 items-center border-b border-line pr-1 ${parentId ? "pl-9" : "pl-2"}`}>
-        <NameField
-          initial=""
-          placeholder={parentId ? "Subproject name" : "Project name"}
-          onDone={(name) => {
-            setCreating(null);
-            if (name) setError(apply((s) => addProject(s, { name, parentId }).state));
-          }}
-        />
-      </div>
-    ) : null;
 
   return (
     <div>
@@ -83,7 +68,6 @@ export function AllProjectsView({ onOpen }: { onOpen: (id: string) => void }) {
           onClick={() => {
             setArchived(!archived);
             setMenu(null);
-            setCreating(null);
           }}
           className={`relative h-[22px] w-9 shrink-0 rounded-full p-0 transition-colors ${archived ? "bg-ink" : "bg-line-strong"}`}
         >
@@ -146,22 +130,18 @@ export function AllProjectsView({ onOpen }: { onOpen: (id: string) => void }) {
                     className="right-1 top-full -mt-1"
                     onClose={() => setMenu(null)}
                     onRename={() => setRenaming(p.id)}
-                    onNewSubproject={() => setCreating({ parentId: p.id })}
+                    onNewSubproject={() => actions.newProject(p.id)}
                   />
                 ))}
             </div>
-            {!archived && !child && newField(p.id)}
           </div>
         );
       })}
       {!archived && (
-        <>
-          {newField(null)}
-          <button className="flex h-11 items-center gap-2.5 px-2 text-sm text-ink-muted hover:text-ink" onClick={() => setCreating({ parentId: null })}>
-            <Plus {...ICON} />
-            Add project
-          </button>
-        </>
+        <button className="flex h-11 items-center gap-2.5 px-2 text-sm text-ink-muted hover:text-ink" onClick={() => actions.newProject()}>
+          <Plus {...ICON} />
+          Add project
+        </button>
       )}
       {error && <div className="text-xs text-danger">{error}</div>}
     </div>

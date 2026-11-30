@@ -15,6 +15,7 @@ import { useSidebarState } from "./ui/sidebarState";
 import { AllProjectsView } from "./ui/AllProjectsView";
 import { ProjectActionsProvider } from "./ui/projectActions";
 import { InboxView, ProjectView, TodayView, type OpenMode } from "./ui/Views";
+import { NewProjectPage } from "./ui/NewProjectPage";
 
 export function App() {
   const { state } = useStore();
@@ -104,16 +105,21 @@ export function App() {
 
   // Leave a project that was just archived or deleted (or whose parent was).
   const onProjectsRemoved = useCallback((ids: string[]) => {
-    setView((v) => (v.kind === "project" && ids.includes(v.id) ? { kind: "inbox" } : v));
+    const gone = (v: View): View => (v.kind === "project" && ids.includes(v.id) ? { kind: "inbox" } : v);
+    setView((v) => (v.kind === "newProject" ? { ...v, back: gone(v.back) } : gone(v)));
+  }, []);
+
+  // The New project page; Cancel and Escape return to the view it was opened from.
+  const onNewProject = useCallback((parentId: string | null) => {
+    setView((v) => ({ kind: "newProject", parentId, back: v.kind === "newProject" ? v.back : v }));
   }, []);
 
   return (
-    <ProjectActionsProvider onRemoved={onProjectsRemoved}>
+    <ProjectActionsProvider onRemoved={onProjectsRemoved} onNewProject={onNewProject}>
     <div data-tauri-drag-region className="flex h-screen bg-surface-sidebar text-ink">
       <Sidebar
         collapsed={sidebar.collapsed}
         onToggle={sidebar.toggle}
-        onExpand={sidebar.expand}
         macWindow={isTauri()}
         view={view}
         onView={setView}
@@ -137,6 +143,14 @@ export function App() {
           {view.kind === "stats" && <StatsView settings={settings} />}
           {view.kind === "projects" && <AllProjectsView onOpen={(id) => setView({ kind: "project", id })} />}
           {view.kind === "project" && <ProjectView projectId={view.id} onOpen={openTask} />}
+          {view.kind === "newProject" && (
+            <NewProjectPage
+              parentId={view.parentId}
+              onCreated={(id) => setView({ kind: "project", id })}
+              onCancel={() => setView(view.back)}
+              paused={!!open || quick || showSettings}
+            />
+          )}
         </div>
       </main>
       {quick && <QuickAdd defaults={quickDefaults ?? defaults} onClose={() => { setQuick(false); setQuickDefaults(null); }} />}

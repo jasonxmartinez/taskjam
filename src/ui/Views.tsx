@@ -1,12 +1,12 @@
 import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { addProject, addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, todayTasks, updateTask } from "../model/db";
+import { addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, todayTasks, updateTask } from "../model/db";
 import type { Priority, Task } from "../model/types";
 import { useStore } from "../store";
 import { ColorPicker } from "./ColorPicker";
 import { Backdrop, Dot, GroupHeader, ICON, ViewTitle } from "./common";
 import { longDate } from "./format";
-import { NameField, TASK_MIME } from "./ProjectSidebar";
+import { TASK_MIME } from "./ProjectSidebar";
 import { ProjectMenu } from "./ProjectMenu";
 import { useProjectActions } from "./projectActions";
 import { TaskRow, type RowContext } from "./TaskRow";
@@ -226,7 +226,7 @@ function ProjectTitle({ projectId }: { projectId: string }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [menu, setMenu] = useState<null | "menu" | "color">(null);
-  const [creatingSub, setCreatingSub] = useState(false);
+  const actions = useProjectActions();
   const [error, setError] = useState<string | null>(null);
   const project = state.projects.find((p) => p.id === projectId)!;
   const parent = project.parentId ? state.projects.find((p) => p.id === project.parentId) : null;
@@ -282,7 +282,7 @@ function ProjectTitle({ projectId }: { projectId: string }) {
       </div>
       {error && <div className="text-xs text-danger">{error}</div>}
       {menu === "menu" && (
-        <ProjectMenu project={project} className="right-0 top-full mt-1" onClose={() => setMenu(null)} onRename={startRename} onNewSubproject={() => setCreatingSub(true)} />
+        <ProjectMenu project={project} className="right-0 top-full mt-1" onClose={() => setMenu(null)} onRename={startRename} onNewSubproject={() => actions.newProject(projectId)} />
       )}
       {menu === "color" && (
         <>
@@ -299,18 +299,6 @@ function ProjectTitle({ projectId }: { projectId: string }) {
             </div>
           </div>
         </>
-      )}
-      {creatingSub && (
-        <div className="mt-3 w-60">
-          <NameField
-            initial=""
-            placeholder="Subproject name"
-            onDone={(name) => {
-              setCreatingSub(false);
-              if (name) setError(apply((s) => addProject(s, { name, parentId: projectId }).state));
-            }}
-          />
-        </div>
       )}
     </div>
   );
