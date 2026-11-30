@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 export const WIDE_WINDOW = 1000;
 const KEY = "todojam.sidebar.collapsed";
 
-/**
- * Wide windows follow your saved choice. Narrower windows collapse to the rail
- * automatically, and expanding there lasts only until the window is resized past the line.
- */
-export function isCollapsed(width: number, savedCollapsed: boolean, narrowOpen: boolean): boolean {
-  return width >= WIDE_WINDOW ? savedCollapsed : !narrowOpen;
+/** Wide windows follow your saved choice. Narrower windows always use the collapsed rail. */
+export function isCollapsed(width: number, savedCollapsed: boolean): boolean {
+  return width < WIDE_WINDOW || savedCollapsed;
+}
+
+/** The expand and collapse button only shows where the choice applies. */
+export function canToggle(width: number): boolean {
+  return width >= WIDE_WINDOW;
 }
 
 function loadSaved(): boolean {
@@ -23,29 +25,25 @@ function loadSaved(): boolean {
 export function useSidebarState() {
   const [width, setWidth] = useState(() => window.innerWidth);
   const [saved, setSaved] = useState(loadSaved);
-  const [narrowOpen, setNarrowOpen] = useState(false);
-  const wide = width >= WIDE_WINDOW;
 
   useEffect(() => {
     const onResize = () => setWidth(window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  // Crossing the line drops a temporary expand made in a narrow window.
-  useEffect(() => setNarrowOpen(false), [wide]);
 
-  const collapsed = isCollapsed(width, saved, narrowOpen);
-  const setOpen = useCallback(
-    (open: boolean) => {
-      if (!wide) return setNarrowOpen(open);
-      setSaved(!open);
-      try {
-        localStorage.setItem(KEY, open ? "0" : "1");
-      } catch {
-        // ignore
-      }
-    },
-    [wide],
-  );
-  return { collapsed, toggle: () => setOpen(collapsed), expand: () => setOpen(true) };
+  const collapsed = isCollapsed(width, saved);
+  const toggleable = canToggle(width);
+  const toggle = useCallback(() => {
+    // Below the line the rail is fixed, and the saved choice is kept for when the window widens again.
+    if (!toggleable) return;
+    const next = !saved;
+    setSaved(next);
+    try {
+      localStorage.setItem(KEY, next ? "1" : "0");
+    } catch {
+      // ignore
+    }
+  }, [saved, toggleable]);
+  return { collapsed, canToggle: toggleable, toggle };
 }

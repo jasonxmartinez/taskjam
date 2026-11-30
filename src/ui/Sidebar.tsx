@@ -22,6 +22,8 @@ type NavKind = "inbox" | "today" | "calendar" | "stats";
 export interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
+  /** False below 1000px, where the rail is fixed and the expand button hides. */
+  canToggle: boolean;
   /** Leave room for the Mac window buttons, which sit inside the sidebar. */
   macWindow: boolean;
   view: View;
@@ -156,7 +158,7 @@ function Expanded({ macWindow, collapsed, onToggle, view, onView, counts, onAddT
 type Tip = { label: string; sub?: string; top: number; left: number; error?: boolean };
 
 /** The collapsed 88px rail: icons, project dots, tooltips on hover or keyboard focus. */
-function Rail({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask, settingsOpen, onSettings, update, installing, onInstall }: SidebarProps) {
+function Rail({ macWindow, collapsed, onToggle, canToggle, view, onView, counts, onAddTask, settingsOpen, onSettings, update, installing, onInstall }: SidebarProps) {
   const { state } = useStore();
   const actions = useProjectActions();
   const tree = projectTree(state);
@@ -217,16 +219,18 @@ function Rail({ macWindow, collapsed, onToggle, view, onView, counts, onAddTask,
   return (
     <>
       {macWindow && <div data-tauri-drag-region className="mb-2 h-8 w-full shrink-0" />}
-      <button
-        type="button"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-surface-hover hover:text-ink"
-        aria-label="Expand sidebar"
-        aria-expanded={!collapsed}
-        onClick={onToggle}
-        {...tipProps("Expand sidebar")}
-      >
-        <PanelLeft {...ICON} size={17} />
-      </button>
+      {canToggle && (
+        <button
+          type="button"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-surface-hover hover:text-ink"
+          aria-label="Expand sidebar"
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+          {...tipProps("Expand sidebar")}
+        >
+          <PanelLeft {...ICON} size={17} />
+        </button>
+      )}
       <button
         type="button"
         aria-label="Add task"
