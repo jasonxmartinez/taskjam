@@ -8,6 +8,7 @@ A personal, Todoist-style task manager. Local-first, no subscription.
 
 - Quick add (press `Q`): `#Project`, `#Parent/Sub` (or `#"Name with spaces"`), `/Section`, `p1`-`p4`, `@label`, natural dates and times (`tue 7pm`, `tom`, `fri`), `{deadline}`, `every mon`, durations (`30m`, `1h30m`, `for 2 hours`). Unknown projects and sections are created. Click a highlighted chip to turn it back into plain text. Projects, subprojects, sections, priorities and labels autocomplete by prefix as you type (`#sch` offers School, Schedules): ↑/↓ to choose, Tab to pick. The `?` button lists all shortcuts.
 - Inbox, Today (with Overdue), Projects with custom-named sections and one level of subprojects.
+- Sidebar: 240px with a collapse button in windows 1000px and wider (your choice is remembered). Below 1000px it is always the 88px icon rail, with no expand button; widening the window again restores your choice.
 - New project page: the sidebar `+`, the collapsed rail `+`, Add project in All projects, a project's `+` and New subproject all open one page in the main area (name, color, optional parent). Enter creates and opens the project; Escape or Cancel goes back.
 - Subtasks (one level) with every task field.
 - Task timer: play/pause, auto-stop on complete, editable h:mm:ss, one running at a time.

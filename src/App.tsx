@@ -120,6 +120,7 @@ export function App() {
       <Sidebar
         collapsed={sidebar.collapsed}
         onToggle={sidebar.toggle}
+        canToggle={sidebar.canToggle}
         macWindow={isTauri()}
         view={view}
         onView={setView}
