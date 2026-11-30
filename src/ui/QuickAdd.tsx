@@ -372,7 +372,7 @@ export function QuickAdd({ defaults, onClose, variant = "modal", closeOnSave = f
 
   if (variant === "window") return <div className="h-screen bg-surface">{box}</div>;
   return (
-    <div className="tj-anim-fade fixed inset-0 z-50 flex items-start justify-center bg-scrim px-4 pt-[18vh]" onClick={onClose}>
+    <div className="tj-anim-fade fixed inset-0 z-50 flex items-start justify-center bg-scrim px-3 pt-[18vh]" onClick={onClose}>
       {box}
     </div>
   );

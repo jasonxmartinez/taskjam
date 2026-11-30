@@ -8,9 +8,17 @@ import type { Task } from "../model/types";
 import { useStore } from "../store";
 import { ICON } from "./common";
 import { fmtTime, timeRange, tintFor } from "./format";
+import { useNarrow } from "./useWindowWidth";
 import type { QuickAddDefaults } from "./QuickAdd";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+/** The Monday-to-Sunday week that holds `date`, for the slim window's week strip. */
+export function weekOf(date: string): string[] {
+  const [y, m, d] = date.split("-").map(Number);
+  const back = (new Date(y, m - 1, d).getDay() + 6) % 7;
+  return dayRange(addDays(date, -back), 7);
+}
 function EventChip({ event: e }: { event: CalEvent }) {
   return (
     <a
@@ -38,9 +46,12 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
   const { state, apply } = useStore();
   // Always opens on 3 days; the choice is deliberately not remembered.
   const [span, setSpan] = useState<3 | 4 | 5>(3);
+  // Under 640px the Calendar shows one day, picked from a week strip.
+  const narrow = useNarrow();
+  const shown = narrow ? 1 : span;
   const today = localDate(new Date());
   const [start, setStart] = useState(today);
-  const days = dayRange(start, span);
+  const days = dayRange(start, shown);
   const [showEvents, setShowEvents] = useState(() => {
     try {
       return localStorage.getItem("todojam.showGoogleEvents") !== "0";
@@ -163,7 +174,8 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
     e.dataTransfer.dropEffect = "move";
   };
 
-  const cols = { gridTemplateColumns: `3.5rem repeat(${span}, minmax(0, 1fr))` };
+  const cols = { gridTemplateColumns: `3.5rem repeat(${shown}, minmax(0, 1fr))` };
+  const startDate = new Date(start + "T00:00:00");
   // The hour grid scrolls and may show a scrollbar; pad the rows above by the same
   // width so the header, all-day row and hour grid share one set of column edges.
   const gutter = { paddingRight: scrollbarW };
@@ -171,8 +183,8 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
 
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-4 flex items-center gap-2">
-        <h1 className="tj-display m-0 mr-3">Calendar</h1>
+      <div className={`flex flex-wrap items-center gap-2 ${narrow ? "mb-2" : "mb-4"}`}>
+        <h1 className={`tj-display m-0 ${narrow ? "mr-auto" : "mr-3"}`}>{narrow ? startDate.toLocaleDateString("en-US", { month: "long" }) : "Calendar"}</h1>
         <button className="tj-btn tj-btn-secondary !h-8 !w-8 !p-0 !border-line" onClick={() => setStart(addDays(start, -1))} aria-label="Previous day">
           <ChevronLeft {...ICON} />
         </button>
@@ -183,12 +195,13 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
           <ChevronRight {...ICON} />
         </button>
         {google.connected && (
-          <label className="ml-4 flex items-center gap-2">
+          <label className={`flex items-center gap-2 ${narrow ? "" : "ml-4"}`}>
             <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={showEvents} onChange={(e) => toggleEvents(e.target.checked)} />
             Google events
             {google.loading && <span className="text-xs text-ink-muted">…</span>}
           </label>
         )}
+        {!narrow && (
         <div className="ml-auto inline-flex gap-0.5 rounded-[10px] bg-surface-hover p-[3px]" role="group" aria-label="Days shown">
           {([3, 4, 5] as const).map((n) => (
             <button
@@ -201,13 +214,42 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
             </button>
           ))}
         </div>
+        )}
       </div>
+
+      {narrow && (
+        <div className="mb-2 grid grid-cols-7" role="group" aria-label="Pick a day">
+          {weekOf(start).map((d) => {
+            const date = new Date(d + "T00:00:00");
+            const picked = d === start;
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={picked}
+                aria-label={date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                onClick={() => setStart(d)}
+                className="flex flex-col items-center gap-0.5 rounded-[10px] py-1 text-[11px] hover:bg-surface-hover"
+              >
+                <span className="text-ink-muted">{date.toLocaleDateString("en-US", { weekday: "short" })}</span>
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full font-serif text-[18px] font-light ${picked ? "bg-accent text-accent-ink" : d === today ? "ring-1 ring-accent" : ""}`}
+                  aria-current={d === today ? "date" : undefined}
+                >
+                  {date.getDate()}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {google.error && (
         <div className="mb-2 rounded-md bg-tint-yellow px-3 py-1.5 text-xs">
           Google Calendar: {google.error}
         </div>
       )}
+      {!narrow && (
       <div className="grid border-b border-line" style={{ ...cols, ...gutter }}>
         <div />
         {days.map((d) => {
@@ -225,6 +267,7 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
           );
         })}
       </div>
+      )}
 
       {/* Untimed tasks and deadlines */}
       <div className="grid border-b border-line" style={{ ...cols, ...gutter }}>

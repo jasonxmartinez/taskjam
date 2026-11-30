@@ -136,7 +136,7 @@ export function App() {
           update.install().catch(() => setInstalling(false));
         }}
       />
-      <main className={`my-2 mr-2 min-w-0 flex-1 rounded-2xl border border-line bg-surface shadow-raised ${view.kind === "calendar" ? "overflow-hidden px-6 pb-4 pt-6" : "overflow-y-auto px-8 py-10"}`}>
+      <main className={`my-2 mr-2 min-w-0 flex-1 rounded-2xl border border-line bg-surface shadow-raised ${view.kind === "calendar" ? "overflow-hidden px-5 pb-4 pt-6 sm:px-6" : "overflow-y-auto px-5 py-7 sm:px-8 sm:py-10"}`}>
         <div className={view.kind === "calendar" ? "h-full" : "mx-auto max-w-[720px]"}>
           {view.kind === "inbox" && <InboxView onOpen={openTask} onAdd={() => openQuick({ projectId: INBOX_ID })} paused={!!open || quick || showSettings} />}
           {view.kind === "today" && <TodayView onOpen={openTask} />}

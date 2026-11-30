@@ -86,9 +86,9 @@ export function SettingsDialog({
   };
 
   return (
-    <div className="tj-anim-fade fixed inset-0 z-50 flex items-start justify-center bg-scrim px-4 pt-[10vh]" onClick={onClose}>
+    <div className="tj-anim-fade fixed inset-0 z-50 flex items-start justify-center bg-scrim px-3 pt-[10vh]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="flex max-h-[84vh] w-full max-w-[760px] flex-col rounded-[16px] border border-line bg-surface-raised shadow-overlay" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-6 pb-4 pt-5">
+        <div className="flex items-center justify-between px-4 pb-4 pt-5 sm:px-6">
           <h2 id="settings-title" className="tj-title m-0 text-[26px]">
             Settings
           </h2>
@@ -97,7 +97,7 @@ export function SettingsDialog({
           </button>
         </div>
 
-        <div className="grid gap-x-8 overflow-y-auto px-6 md:grid-cols-2">
+        <div className="grid gap-x-8 overflow-y-auto px-4 sm:px-6 md:grid-cols-2">
           <div>
             <Section title="Appearance">
               <div className="inline-flex gap-0.5 rounded-[10px] bg-surface-hover p-[3px]" role="radiogroup" aria-label="Appearance">
@@ -234,7 +234,7 @@ export function SettingsDialog({
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-line px-6 py-3">
+        <div className="flex items-center justify-between border-t border-line px-4 py-3 sm:px-6">
           <span className="flex items-center gap-3 text-xs text-ink-muted">
             Changes save automatically
             {version && (
