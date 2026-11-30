@@ -1,9 +1,10 @@
 import { ChevronRight, Ellipsis, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { addProject, canNestProject, openCounts, placeProject, placeTask, projectTree, renameProject } from "../model/db";
-import { DEFAULT_PROJECT_COLOR, type Project } from "../model/types";
+import { useRef, useState } from "react";
+import { canNestProject, openCounts, placeProject, placeTask, projectTree, renameProject } from "../model/db";
+import type { Project } from "../model/types";
 import { useStore } from "../store";
-import { ColorDot, ColorPicker } from "./ColorPicker";
+import { ColorDot } from "./ColorPicker";
+import { useProjectActions } from "./projectActions";
 import { ProjectMenu } from "./ProjectMenu";
 
 export const TASK_MIME = "text/task";
@@ -12,7 +13,7 @@ const PROJECT_MIME = "text/project";
 type Zone = "before" | "after" | "inside";
 type Drop = { id: string; zone: Zone } | null;
 
-/** Inline name field used for creating and renaming. */
+/** Inline name field used for renaming. */
 export function NameField({ initial, placeholder, onDone }: { initial: string; placeholder: string; onDone: (name: string | null) => void }) {
   const [name, setName] = useState(initial);
   const done = useRef(false);
@@ -42,15 +43,12 @@ export function ProjectSidebar({
   activeId,
   onSelect,
   itemClass,
-  createSignal = 0,
   allActive = false,
   onAll,
 }: {
   activeId: string | null;
   onSelect: (id: string) => void;
   itemClass: (active: boolean) => string;
-  /** Changing this opens the New project name field (used by the collapsed rail). */
-  createSignal?: number;
   /** The All projects view is open. */
   allActive?: boolean;
   /** Opens All projects (the Projects heading). */
@@ -59,17 +57,13 @@ export function ProjectSidebar({
   const { state, apply } = useStore();
   const tree = projectTree(state);
   const counts = openCounts(state);
+  const actions = useProjectActions();
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState<{ parentId: string | null; color: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
   const [taskOver, setTaskOver] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (createSignal) setCreating({ parentId: null, color: DEFAULT_PROJECT_COLOR });
-  }, [createSignal]);
 
   const run = (fn: Parameters<typeof apply>[0]) => setError(apply(fn));
 
@@ -192,7 +186,7 @@ export function ProjectSidebar({
         {renaming !== p.id && (
           <div className="absolute right-1.5 flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 group-has-focus-visible:opacity-100">
             {!child && (
-              <button className="rounded p-0.5 text-ink-muted hover:text-ink" title="New subproject" aria-label={`New subproject in ${p.name}`} onClick={() => setCreating({ parentId: p.id, color: DEFAULT_PROJECT_COLOR })}>
+              <button className="rounded p-0.5 text-ink-muted hover:text-ink" title="New subproject" aria-label={`New subproject in ${p.name}`} onClick={() => actions.newProject(p.id)}>
                 <Plus size={14} strokeWidth={1.75} aria-hidden />
               </button>
             )}
@@ -210,29 +204,12 @@ export function ProjectSidebar({
             at={{ top: menu.top, left: menu.left }}
             onClose={() => setMenu(null)}
             onRename={() => setRenaming(p.id)}
-            onNewSubproject={() => setCreating({ parentId: p.id, color: DEFAULT_PROJECT_COLOR })}
+            onNewSubproject={() => actions.newProject(p.id)}
           />
         )}
       </div>
     );
   };
-
-  const newField = (parentId: string | null) =>
-    creating && creating.parentId === parentId ? (
-      <div className={`mt-1 space-y-2 rounded-[10px] border border-line bg-surface-raised p-2 shadow-raised ${parentId ? "ml-4" : ""}`}>
-        <NameField
-          initial=""
-          placeholder={parentId ? "Subproject name" : "Project name"}
-          onDone={(name) => {
-            const color = creating.color;
-            setCreating(null);
-            if (name) run((s) => addProject(s, { name, parentId, color }).state);
-          }}
-        />
-        <ColorPicker value={creating.color} onChange={(color) => setCreating({ ...creating, color })} />
-        <div className="text-[11px] text-ink-muted">Enter to add, Esc to cancel</div>
-      </div>
-    ) : null;
 
   return (
     <>
@@ -246,7 +223,7 @@ export function ProjectSidebar({
           Projects
           <ChevronRight size={12} strokeWidth={1.75} aria-hidden />
         </button>
-        <button className="rounded p-0.5 hover:text-ink" title="New project" aria-label="New project" onClick={() => setCreating({ parentId: null, color: DEFAULT_PROJECT_COLOR })}>
+        <button className="rounded p-0.5 hover:text-ink" title="New project" aria-label="New project" onClick={() => actions.newProject()}>
           <Plus size={14} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
@@ -254,10 +231,8 @@ export function ProjectSidebar({
         <div key={project.id}>
           {row(project, false)}
           {children.map((c) => row(c, true))}
-          {newField(project.id)}
         </div>
       ))}
-      {newField(null)}
       {error && <div className="px-3 text-xs text-danger">{error}</div>}
     </>
   );

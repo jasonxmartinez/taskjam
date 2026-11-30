@@ -234,6 +234,16 @@
     outline: 2px solid var(--accent);
     outline-offset: -1px;
   }
+  /* The big name field on the New project page. */
+  .tj-new-name {
+    font: 300 30px/38px var(--font-serif);
+    outline: none;
+  }
+  .tj-new-name:focus-visible {
+    outline: none;
+    border-bottom-color: var(--accent);
+    box-shadow: 0 1px 0 var(--accent);
+  }
   .tj-kbd {
     font: 500 11px/16px var(--font-sans);
     padding: 1px 6px;

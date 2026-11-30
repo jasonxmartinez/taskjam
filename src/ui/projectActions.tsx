@@ -8,6 +8,8 @@ interface ProjectActions {
   restore: (id: string) => void;
   /** Opens the delete confirmation. */
   askDelete: (id: string) => void;
+  /** Opens the New project page, with a parent already chosen for a subproject. */
+  newProject: (parentId?: string | null) => void;
 }
 
 const Ctx = createContext<ProjectActions | null>(null);
@@ -35,13 +37,16 @@ export function deleteLine(summary: { subprojects: string[]; open: number; compl
 /**
  * Archive, restore and delete for projects, shared by the sidebar, the project view and All projects.
  * `onRemoved` gets the project and its subprojects' ids, so the app can leave a view that just disappeared.
+ * `onNewProject` opens the New project page.
  */
-export function ProjectActionsProvider({ children, onRemoved }: { children: ReactNode; onRemoved: (ids: string[]) => void }) {
+export function ProjectActionsProvider({ children, onRemoved, onNewProject }: { children: ReactNode; onRemoved: (ids: string[]) => void; onNewProject: (parentId: string | null) => void }) {
   const { state, apply } = useStore();
   const [toast, setToast] = useState<{ id: string; text: string; undo: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const removedRef = useRef(onRemoved);
   removedRef.current = onRemoved;
+  const newRef = useRef(onNewProject);
+  newRef.current = onNewProject;
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -72,7 +77,8 @@ export function ProjectActionsProvider({ children, onRemoved }: { children: Reac
     [apply],
   );
   const askDelete = useCallback((id: string) => setDeleting(id), []);
-  const value = useMemo(() => ({ archive, restore, askDelete }), [archive, restore, askDelete]);
+  const newProject = useCallback((parentId: string | null = null) => newRef.current(parentId), []);
+  const value = useMemo(() => ({ archive, restore, askDelete, newProject }), [archive, restore, askDelete, newProject]);
 
   return (
     <Ctx.Provider value={value}>
