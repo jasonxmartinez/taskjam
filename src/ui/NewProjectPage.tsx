@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { addProject, projectTree } from "../model/db";
-import { DEFAULT_PROJECT_COLOR, type AppState, type Project } from "../model/types";
+import { DEFAULT_PROJECT_COLOR, PROJECT_DESCRIPTION_MAX, type AppState, type Project } from "../model/types";
 import { useStore } from "../store";
 import { ColorPicker } from "./ColorPicker";
 import { Dot } from "./common";
@@ -17,7 +17,7 @@ export function startingParent(s: AppState, parentId: string | null): string | n
 
 /**
  * The blank New project page, shown in the main area for every way of making a project or subproject:
- * name (focused), color, optional parent, Create and Cancel. Enter creates; Escape or Cancel goes back.
+ * name (focused), optional description, color, optional parent, Create and Cancel. Enter creates; Escape or Cancel goes back.
  */
 export function NewProjectPage({
   parentId,
@@ -34,6 +34,7 @@ export function NewProjectPage({
 }) {
   const { state, apply } = useStore();
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [color, setColor] = useState(DEFAULT_PROJECT_COLOR);
   const [parent, setParent] = useState<string | null>(() => startingParent(state, parentId));
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export function NewProjectPage({
   useEffect(() => {
     setParent(startingParent(state, parentId));
     setName("");
+    setDescription("");
     setColor(DEFAULT_PROJECT_COLOR);
     setError(null);
     nameRef.current?.focus();
@@ -74,7 +76,7 @@ export function NewProjectPage({
     if (!canCreate) return;
     let made: string | null = null;
     const err = apply((s) => {
-      const r = addProject(s, { name, parentId: parent, color });
+      const r = addProject(s, { name, description, parentId: parent, color });
       made = r.project.id;
       return r.state;
     });
@@ -112,6 +114,14 @@ export function NewProjectPage({
           className="tj-new-name min-w-0 flex-1 border-0 border-b border-line-strong bg-transparent pb-1 text-ink"
         />
       </div>
+      <input
+        aria-label="Description"
+        placeholder="Add a description (optional)"
+        value={description}
+        maxLength={PROJECT_DESCRIPTION_MAX}
+        onChange={(e) => setDescription(e.target.value)}
+        className="ml-6 mt-2 block w-[calc(100%-1.5rem)] border-0 bg-transparent p-0 text-sm text-ink-muted outline-none focus-visible:outline-none"
+      />
 
       <div className="tj-label mt-6" id="new-project-color">
         Color

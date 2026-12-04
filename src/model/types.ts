@@ -11,7 +11,12 @@ export interface Project {
   order: number;
   /** Archived projects (and every subproject under one) are hidden but keep their data. */
   archived: boolean;
+  /** Short optional note shown under the project name. Missing on projects saved before descriptions existed. */
+  description?: string;
 }
+
+/** Longest project description allowed. */
+export const PROJECT_DESCRIPTION_MAX = 200;
 
 export interface Section {
   id: string;
