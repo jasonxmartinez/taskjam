@@ -1,7 +1,7 @@
 import { Ellipsis, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
-import { addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, todayTasks, updateTask } from "../model/db";
-import type { Priority, Task } from "../model/types";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, setProjectDescription, todayTasks, updateTask } from "../model/db";
+import { PROJECT_DESCRIPTION_MAX, type Priority, type Project, type Task } from "../model/types";
 import { useStore } from "../store";
 import { ColorPicker } from "./ColorPicker";
 import { Backdrop, Dot, GroupHeader, ICON, ViewTitle } from "./common";
@@ -280,6 +280,7 @@ function ProjectTitle({ projectId }: { projectId: string }) {
           <Ellipsis {...ICON} />
         </button>}
       </div>
+      <ProjectDescription key={projectId} project={project} />
       {error && <div className="text-xs text-danger">{error}</div>}
       {menu === "menu" && (
         <ProjectMenu project={project} className="right-0 top-full mt-1" onClose={() => setMenu(null)} onRename={startRename} onNewSubproject={() => actions.newProject(projectId)} />
@@ -301,6 +302,82 @@ function ProjectTitle({ projectId }: { projectId: string }) {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The optional short text under a project's name, lined up with the name. Click to edit in place:
+ * Enter or clicking away saves, Escape cancels. Empty shows "Add a description".
+ */
+function ProjectDescription({ project }: { project: Project }) {
+  const { apply } = useStore();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const saved = project.description ?? "";
+  const cancelled = useRef(false);
+
+  // Grow the field with its text so long descriptions wrap instead of scrolling.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [editing, draft]);
+
+  const start = () => {
+    setDraft(saved);
+    setError(null);
+    cancelled.current = false;
+    setEditing(true);
+  };
+  const save = () => {
+    setEditing(false);
+    if (cancelled.current) return;
+    if (draft.trim() !== saved) setError(apply((s) => setProjectDescription(s, project.id, draft)));
+  };
+
+  // Lined up with the name: 20px color dot button + 12px gap, then the name button's 4px padding.
+  if (editing)
+    return (
+      <textarea
+        ref={ref}
+        autoFocus
+        rows={1}
+        aria-label="Project description"
+        placeholder="Add a description"
+        value={draft}
+        maxLength={PROJECT_DESCRIPTION_MAX}
+        onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
+        onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelled.current = true;
+            e.currentTarget.blur();
+          }
+        }}
+        className="ml-8 mt-1.5 block w-[calc(100%-2rem)] resize-none overflow-hidden rounded-md border border-line-strong bg-surface px-[3px] text-sm text-ink-muted"
+      />
+    );
+  return (
+    <>
+      <button
+        title="Click to edit the description"
+        onClick={start}
+        className="ml-8 mt-1.5 block max-w-[calc(100%-2rem)] rounded-md border border-transparent px-[3px] text-left text-sm text-ink-muted [overflow-wrap:anywhere] hover:bg-surface-hover"
+      >
+        {saved || "Add a description"}
+      </button>
+      {error && <div className="ml-9 text-xs text-danger">{error}</div>}
+    </>
   );
 }
 

@@ -16,6 +16,7 @@ import {
   projectTree,
   renameProject,
   setProjectColor,
+  setProjectDescription,
   setTimeSpent,
   startTimer,
   todayTasks,
@@ -232,5 +233,30 @@ describe("mockup additions", () => {
     expect(parseDurationText("1:15")).toBe(75);
     expect(parseDurationText("soon")).toBeNull();
     expect(parseDurationText("")).toBeNull();
+  });
+});
+
+describe("project descriptions", () => {
+  it("is optional and saved on the project", () => {
+    const a = addProject(emptyState(), { name: "School" });
+    expect(a.project.description).toBeUndefined();
+    const b = addProject(a.state, { name: "Work", description: "  Client projects  " });
+    expect(b.project.description).toBe("Client projects");
+    expect(addProject(a.state, { name: "Blank", description: "   " }).project.description).toBeUndefined();
+  });
+
+  it("sets, trims, caps at 200 characters and clears", () => {
+    const a = addProject(emptyState(), { name: "School" });
+    let s = setProjectDescription(a.state, a.project.id, "MBA coursework\nand cases");
+    expect(s.projects.find((p) => p.id === a.project.id)!.description).toBe("MBA coursework and cases");
+    s = setProjectDescription(s, a.project.id, "x".repeat(250));
+    expect(s.projects.find((p) => p.id === a.project.id)!.description).toHaveLength(200);
+    s = setProjectDescription(s, a.project.id, "  ");
+    expect("description" in s.projects.find((p) => p.id === a.project.id)!).toBe(false);
+  });
+
+  it("refuses the Inbox and unknown projects", () => {
+    expect(() => setProjectDescription(emptyState(), INBOX_ID, "x")).toThrow(/Inbox/);
+    expect(() => setProjectDescription(emptyState(), "nope", "x")).toThrow(/not found/);
   });
 });

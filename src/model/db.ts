@@ -2,6 +2,7 @@ import {
   DEFAULT_PROJECT_COLOR,
   DEFAULT_REMINDERS,
   INBOX_ID,
+  PROJECT_DESCRIPTION_MAX,
   type AppState,
   type Label,
   type Priority,
@@ -29,7 +30,7 @@ const byId = <T extends { id: string }>(xs: T[], id: string) => xs.find((x) => x
 
 export function addProject(
   s: AppState,
-  input: { name: string; parentId?: string | null; color?: string },
+  input: { name: string; parentId?: string | null; color?: string; description?: string },
 ): { state: AppState; project: Project } {
   const name = input.name.trim();
   if (!name) throw new Error("Project name is required");
@@ -49,7 +50,29 @@ export function addProject(
     order: siblings.length,
     archived: false,
   };
+  const description = cleanDescription(input.description ?? "");
+  if (description) project.description = description;
   return { state: { ...s, projects: [...s.projects, project] }, project };
+}
+
+/** Trimmed, line breaks folded to spaces, cut to the 200-character limit. */
+export function cleanDescription(text: string): string {
+  return text.replace(/\s+/g, " ").trim().slice(0, PROJECT_DESCRIPTION_MAX).trim();
+}
+
+/** Set or clear (empty text) a project's description. */
+export function setProjectDescription(s: AppState, id: string, text: string): AppState {
+  if (id === INBOX_ID) throw new Error("Inbox has no description");
+  if (!byId(s.projects, id)) throw new Error("Project not found");
+  const description = cleanDescription(text);
+  return {
+    ...s,
+    projects: s.projects.map((p) => {
+      if (p.id !== id) return p;
+      const { description: _old, ...rest } = p;
+      return description ? { ...rest, description } : rest;
+    }),
+  };
 }
 
 export function renameProject(s: AppState, id: string, name: string): AppState {
