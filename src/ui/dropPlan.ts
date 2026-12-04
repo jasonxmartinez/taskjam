@@ -23,8 +23,8 @@ export interface DropPlan {
   line: boolean;
 }
 
-export const NEST_TAG = "Release to make it a subtask";
-export const UNNEST_TAG = "Release to make it a task";
+export const NEST_TAG = "Release to make subtask";
+export const UNNEST_TAG = "Release to make task";
 
 /** Index just past `i`'s block: the row itself and any subtasks shown under it. */
 const blockEnd = (rows: ListRow[], i: number) => {
