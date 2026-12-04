@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addTask, emptyState } from "../model/db";
-import { addDays, dayRange, dragStartMinutes, formatDuration, layoutTimed, minutesToTime, resizeDuration, snapMinutes } from "./layout";
+import { addDays, dayRange, dragStartMinutes, formatDuration, isShortBlock, layoutTimed, taskBlockPx, minutesToTime, resizeDuration, snapMinutes } from "./layout";
 
 const mk = (title: string, dueTime: string, durationMin: number | null = null) =>
   addTask(emptyState(), { title, dueDate: "2026-11-25", dueTime, durationMin }).task;
@@ -65,5 +65,14 @@ describe("resizeDuration", () => {
     expect(formatDuration(45)).toBe("45m");
     expect(formatDuration(60)).toBe("1h");
     expect(formatDuration(90)).toBe("1h 30m");
+  });
+
+  it("never draws a task block too short for its completion circle", () => {
+    expect(taskBlockPx(5)).toBeGreaterThanOrEqual(17);
+    expect(taskBlockPx(15)).toBe(taskBlockPx(25));
+    expect(isShortBlock(15)).toBe(true);
+    expect(isShortBlock(30)).toBe(true);
+    expect(isShortBlock(45)).toBe(true);
+    expect(isShortBlock(60)).toBe(false);
   });
 });
