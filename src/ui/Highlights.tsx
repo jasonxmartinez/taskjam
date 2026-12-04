@@ -30,7 +30,8 @@ export function Highlights({ text, parsed, layer, onPlain }: { text: string; par
     parts.push(text.slice(pos, t.start));
     parts.push(
       layer === "under" ? (
-        <span key={t.start} className="rounded-[5px] [box-decoration-break:clone]" style={{ background: tint(t.type), boxShadow: `0 0 0 2px ${tint(t.type)}` }}>
+        // The fill grows 2px up and down but only 1px sideways, so neighbouring highlights keep a gap.
+        <span key={t.start} className="rounded-[5px] py-px [box-decoration-break:clone]" style={{ background: tint(t.type), boxShadow: `0 0 0 1px ${tint(t.type)}` }}>
           {t.text}
         </span>
       ) : (
