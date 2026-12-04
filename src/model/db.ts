@@ -9,6 +9,7 @@ import {
   type Project,
   type Section,
   type Task,
+  type TaskSort,
 } from "./types";
 
 export const newId = () => crypto.randomUUID();
@@ -73,6 +74,34 @@ export function setProjectDescription(s: AppState, id: string, text: string): Ap
       return description ? { ...rest, description } : rest;
     }),
   };
+}
+
+/** Saves how a project view sorts its tasks. Manual is the default, so it is stored as no value. */
+export function setProjectSort(s: AppState, id: string, sort: TaskSort): AppState {
+  if (id === INBOX_ID) throw new Error("Inbox has no sort");
+  if (!byId(s.projects, id)) throw new Error("Project not found");
+  return {
+    ...s,
+    projects: s.projects.map((p) => {
+      if (p.id !== id) return p;
+      const { sort: _old, ...rest } = p;
+      return sort === "manual" ? rest : { ...rest, sort };
+    }),
+  };
+}
+
+const manualOrder = (a: Task, b: Task) => a.order - b.order || a.createdAt - b.createdAt;
+const SORTS: Record<TaskSort, (a: Task, b: Task) => number> = {
+  manual: () => 0,
+  // Soonest first, timed before untimed on the same day, no date last.
+  due: (a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || (a.dueTime ?? "99:99").localeCompare(b.dueTime ?? "99:99"),
+  deadline: (a, b) => (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999"),
+  priority: (a, b) => a.priority - b.priority,
+};
+
+/** Orders one list of tasks by a project's sort. Ties keep the manual order. */
+export function sortTasksBy(tasks: Task[], sort: TaskSort = "manual"): Task[] {
+  return [...tasks].sort((a, b) => SORTS[sort](a, b) || manualOrder(a, b));
 }
 
 export function renameProject(s: AppState, id: string, name: string): AppState {
@@ -476,8 +505,8 @@ export function parseDurationText(text: string): number | null {
   return min > 0 ? min : null;
 }
 
-export function subtasksOf(s: AppState, parentId: string): Task[] {
-  return s.tasks.filter((t) => t.parentId === parentId).sort((a, b) => a.order - b.order);
+export function subtasksOf(s: AppState, parentId: string, sort: TaskSort = "manual"): Task[] {
+  return sortTasksBy(s.tasks.filter((t) => t.parentId === parentId), sort);
 }
 
 export function projectTree(s: AppState): { project: Project; children: Project[] }[] {
@@ -492,10 +521,12 @@ export function projectTree(s: AppState): { project: Project; children: Project[
 }
 
 /** Project views use the manual (drag and drop) order. */
-export function projectTasks(s: AppState, projectId: string) {
-  const tasks = s.tasks
-    .filter((t) => open(t) && !t.parentId && t.projectId === projectId)
-    .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+/** A project's open top-level tasks, split into the top list and each section, each sorted by `sort`. */
+export function projectTasks(s: AppState, projectId: string, sort: TaskSort = "manual") {
+  const tasks = sortTasksBy(
+    s.tasks.filter((t) => open(t) && !t.parentId && t.projectId === projectId),
+    sort,
+  );
   const sections = s.sections.filter((x) => x.projectId === projectId).sort((a, b) => a.order - b.order);
   return {
     unsectioned: tasks.filter((t) => !t.sectionId),

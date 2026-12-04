@@ -1,7 +1,7 @@
-import { Ellipsis } from "lucide-react";
+import { Check, ChevronDown, Ellipsis } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, setProjectDescription, todayTasks, updateTask } from "../model/db";
-import { INBOX_ID, PROJECT_DESCRIPTION_MAX, type Priority, type Project, type Task } from "../model/types";
+import { addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, setProjectDescription, setProjectSort, todayTasks, updateTask } from "../model/db";
+import { INBOX_ID, PROJECT_DESCRIPTION_MAX, TASK_SORTS, type Priority, type Project, type Task, type TaskSort } from "../model/types";
 import { useStore } from "../store";
 import { ColorPicker } from "./ColorPicker";
 import { Backdrop, Dot, GroupHeader, ICON, ViewTitle } from "./common";
@@ -24,6 +24,8 @@ const keyOf = (t: Target) => `${t.projectId}:${t.sectionId ?? ""}`;
 /**
  * A task list. Rows can always be dragged (onto a project in the sidebar, for example);
  * with `target`, the list also accepts drops and shows where the task will land.
+ * Under any Sort by other than Manual, a drop can only move a task here from another list:
+ * it lands where the sort puts it, so no line is shown.
  */
 function List({
   tasks,
@@ -35,6 +37,7 @@ function List({
   target,
   dropAt,
   setDropAt,
+  sort = "manual",
 }: {
   tasks: Task[];
   onOpen: OnOpen;
@@ -45,11 +48,14 @@ function List({
   target?: Target;
   dropAt?: DropAt;
   setDropAt?: (d: DropAt) => void;
+  sort?: TaskSort;
 }) {
   const { apply } = useStore();
   const [dragging, setDragging] = useState<string | null>(null);
+  const manual = sort === "manual";
   const key = target ? keyOf(target) : "";
-  const showAt = target && dropAt?.key === key ? dropAt.index : -1;
+  const dropIndex = target && dropAt?.key === key ? dropAt.index : -1;
+  const showAt = manual ? dropIndex : -1;
   const accepts = (e: React.DragEvent) => !!target && e.dataTransfer.types.includes(TASK_MIME);
   const over = (e: React.DragEvent, index: number) => {
     if (!accepts(e)) return;
@@ -68,6 +74,8 @@ function List({
     if (!id || !target) return;
     // Indexes count the list as shown, including the dragged task itself.
     const from = tasks.findIndex((t) => t.id === id);
+    // Sorted lists can't be reordered by hand: a drop only moves a task in from elsewhere.
+    if (!manual && from >= 0) return;
     apply((s) => placeTask(s, id, { ...target, index: from >= 0 && from < index ? index - 1 : index }));
   };
   const line = <div className="h-0.5 rounded bg-accent" />;
@@ -95,11 +103,11 @@ function List({
           className={dragging === t.id ? "opacity-40" : ""}
         >
           {showAt === i && line}
-          <TaskRow task={t} onOpen={(id) => onOpen(id)} context={context} selected={selected === t.id} onHover={onHover} />
+          <TaskRow task={t} onOpen={(id) => onOpen(id)} context={context} selected={selected === t.id} onHover={onHover} sort={sort} />
         </div>
       ))}
       {showAt === tasks.length && line}
-      {!tasks.length && empty && showAt < 0 && <div className="py-2 text-sm text-ink-muted">{empty}</div>}
+      {!tasks.length && empty && dropIndex < 0 && <div className="py-2 text-sm text-ink-muted">{empty}</div>}
     </div>
   );
 }
@@ -374,6 +382,95 @@ function ProjectDescription({ project }: { project: Project }) {
   );
 }
 
+/**
+ * "Sort by: Manual" under the project description. Opens a small menu of task orders; the choice is
+ * saved on the project. Arrow keys move through the menu, Escape closes it and returns to the pill.
+ */
+function SortPill({ project }: { project: Project }) {
+  const { apply } = useStore();
+  const [open, setOpen] = useState(false);
+  const pill = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const current: TaskSort = project.sort ?? "manual";
+  const label = TASK_SORTS.find((o) => o.value === current)!.label;
+
+  const close = (refocus = true) => {
+    setOpen(false);
+    if (refocus) pill.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        e.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const go = (n: number) => {
+      e.preventDefault();
+      items[(n + items.length) % items.length]?.focus();
+    };
+    if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Tab") close(false);
+  };
+
+  // Lined up with the description and the name: 20px color dot button + 12px gap.
+  return (
+    <div className="relative ml-8 mt-2">
+      <button
+        ref={pill}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Sort tasks: ${label}`}
+        onClick={() => setOpen(!open)}
+        className={`inline-flex h-[26px] items-center gap-1 rounded-full border border-line pl-2.5 pr-2 text-xs font-medium text-ink hover:bg-surface-hover ${open ? "bg-surface-hover" : ""}`}
+      >
+        <span className="font-normal text-ink-muted">Sort by:</span>
+        {label}
+        <ChevronDown size={14} strokeWidth={1.75} aria-hidden className="text-ink-muted" />
+      </button>
+      {open && (
+        <>
+          <Backdrop onClose={() => close(false)} />
+          <div ref={menu} role="menu" aria-label="Sort tasks" onKeyDown={onMenuKey} className="tj-pop tj-anim-pop absolute left-0 top-full z-40 mt-1.5 w-[200px] p-1.5" style={{ transformOrigin: "top left" }}>
+            {TASK_SORTS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={o.value === current}
+                tabIndex={-1}
+                onClick={() => {
+                  apply((s) => setProjectSort(s, project.id, o.value));
+                  close();
+                }}
+                className="flex h-[34px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] hover:bg-surface-hover focus-visible:bg-surface-hover"
+              >
+                <span className="flex w-3.5 justify-center">{o.value === current && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
+                {o.label}
+              </button>
+            ))}
+            <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-[11px] leading-[15px] text-ink-muted">Only tasks sort. Sections keep your order.</div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Shown on an archived project opened from All projects. */
 function ArchivedNote({ projectId }: { projectId: string }) {
   const { state } = useStore();
@@ -405,15 +502,26 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
   const [dropAt, setDropAt] = useState<DropAt>(null);
   const project = state.projects.find((p) => p.id === projectId);
   if (!project) return null;
-  const { unsectioned, sections } = projectTasks(state, projectId);
+  const sort = project.sort ?? "manual";
+  const { unsectioned, sections } = projectTasks(state, projectId, sort);
   const subprojects = state.projects.filter((p) => p.parentId === projectId && !p.archived).sort((a, b) => a.order - b.order);
-  const dnd = { dropAt, setDropAt, onOpen, context: "project" as const };
+  const dnd = { dropAt, setDropAt, onOpen, sort, context: "project" as const };
+  // Tasks outside any section get their own heading once there are other groups to tell them from.
+  const grouped = sections.length > 0 || subprojects.length > 0;
 
   return (
     <div onDragEnd={() => setDropAt(null)}>
       <ProjectTitle key={projectId} projectId={projectId} />
+      <SortPill project={project} />
       {hiddenProjectIds(state).has(projectId) && <ArchivedNote projectId={projectId} />}
-      <div className="mt-3">
+      <div className={grouped ? "" : "mt-3"}>
+        {grouped && (
+          <div className="mt-3 flex min-h-7 items-center">
+            <h2 className="tj-label m-0">
+              Unorganized <span className="ml-1.5 font-normal">{unsectioned.length}</span>
+            </h2>
+          </div>
+        )}
         <List tasks={unsectioned} target={{ projectId, sectionId: null }} {...dnd} />
         <InlineAddTask slot={`${projectId}:`} defaults={{ projectId }} />
       </div>
@@ -427,7 +535,7 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
         </div>
       ))}
       {subprojects.map((sp) => {
-        const { unsectioned: u, sections: ss } = projectTasks(state, sp.id);
+        const { unsectioned: u, sections: ss } = projectTasks(state, sp.id, sort);
         return (
           <div key={sp.id}>
             <h2 className="tj-title mt-7 mb-0 flex items-center gap-2.5">
