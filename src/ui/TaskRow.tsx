@@ -1,6 +1,6 @@
 import { Flag, Repeat } from "lucide-react";
 import { completeTask, elapsedSec, formatHMS, localDate, pauseTimer, startTimer, subtasksOf, uncompleteTask } from "../model/db";
-import { INBOX_ID, type Task } from "../model/types";
+import { INBOX_ID, type Task, type TaskSort } from "../model/types";
 import { useStore, useTick } from "../store";
 import { Checkbox, Dot, TimerButton } from "./common";
 import { deadlineLabel, dueLabel, shortDay } from "./format";
@@ -14,6 +14,7 @@ export function TaskRow({
   indent = false,
   selected = false,
   onHover,
+  sort = "manual",
 }: {
   task: Task;
   onOpen: (id: string) => void;
@@ -21,13 +22,15 @@ export function TaskRow({
   indent?: boolean;
   selected?: boolean;
   onHover?: (id: string) => void;
+  /** How subtasks under this row are ordered (the project's Sort by). */
+  sort?: TaskSort;
 }) {
   const { state, apply } = useStore();
   const running = task.timerStartedAt !== null;
   useTick(running);
   const today = localDate(new Date());
   const done = !!task.completedAt;
-  const subs = subtasksOf(state, task.id);
+  const subs = subtasksOf(state, task.id, sort);
   const spent = elapsedSec(task);
   const project = state.projects.find((p) => p.id === task.projectId);
 
@@ -95,7 +98,7 @@ export function TaskRow({
       {!task.parentId &&
         subs
           .filter((x) => !x.completedAt)
-          .map((sub) => <TaskRow key={sub.id} task={sub} onOpen={onOpen} context={context} indent onHover={onHover} />)}
+          .map((sub) => <TaskRow key={sub.id} task={sub} onOpen={onOpen} context={context} indent onHover={onHover} sort={sort} />)}
     </div>
   );
 }

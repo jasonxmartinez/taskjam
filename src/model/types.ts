@@ -13,7 +13,18 @@ export interface Project {
   archived: boolean;
   /** Short optional note shown under the project name. Missing on projects saved before descriptions existed. */
   description?: string;
+  /** How the project view orders tasks. Missing means manual (projects saved before sorting existed). */
+  sort?: TaskSort;
 }
+
+/** Project view task orders. Only tasks sort; sections keep their order. */
+export type TaskSort = "manual" | "due" | "deadline" | "priority";
+export const TASK_SORTS: { value: TaskSort; label: string }[] = [
+  { value: "manual", label: "Manual" },
+  { value: "due", label: "Due date" },
+  { value: "deadline", label: "Deadline" },
+  { value: "priority", label: "Priority" },
+];
 
 /** Longest project description allowed. */
 export const PROJECT_DESCRIPTION_MAX = 200;

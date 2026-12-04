@@ -17,6 +17,9 @@ import {
   renameProject,
   setProjectColor,
   setProjectDescription,
+  setProjectSort,
+  sortTasksBy,
+  subtasksOf,
   setTimeSpent,
   startTimer,
   todayTasks,
@@ -258,5 +261,68 @@ describe("project descriptions", () => {
   it("refuses the Inbox and unknown projects", () => {
     expect(() => setProjectDescription(emptyState(), INBOX_ID, "x")).toThrow(/Inbox/);
     expect(() => setProjectDescription(emptyState(), "nope", "x")).toThrow(/not found/);
+  });
+});
+
+describe("project sort", () => {
+  const setup = () => {
+    const p = addProject(emptyState(), { name: "School" });
+    const sec = addSection(p.state, { name: "Readings", projectId: p.project.id });
+    let s = sec.state;
+    const add = (title: string, extra: Record<string, unknown> = {}) => {
+      const r = addTask(s, { title, projectId: p.project.id, ...extra });
+      s = r.state;
+      return r.task.id;
+    };
+    const a = add("a", { dueDate: "2026-12-10", priority: 3 });
+    add("b", { priority: 1, deadline: "2026-12-20" });
+    add("c", { dueDate: "2026-12-05", dueTime: "15:00", deadline: "2026-12-08" });
+    add("d", { dueDate: "2026-12-05" });
+    add("e", { dueDate: "2026-12-05", dueTime: "09:00", priority: 1 });
+    add("r1", { sectionId: sec.section.id, priority: 2 });
+    add("r2", { sectionId: sec.section.id, priority: 1 });
+    for (const [title, priority] of [["s1", 4], ["s2", 1], ["s3", 2]] as const) {
+      s = addTask(s, { title, parentId: a, priority }).state;
+    }
+    return { s, id: p.project.id, a };
+  };
+  const view = (s: ReturnType<typeof setup>["s"], id: string, sort?: Parameters<typeof sortTasksBy>[1]) => {
+    const v = projectTasks(s, id, sort);
+    return [v.unsectioned.map((t) => t.title), ...v.sections.map((x) => x.tasks.map((t) => t.title))];
+  };
+
+  it("defaults to manual order", () => {
+    const { s, id } = setup();
+    expect(s.projects.find((p) => p.id === id)!.sort).toBeUndefined();
+    expect(view(s, id)).toEqual([["a", "b", "c", "d", "e"], ["r1", "r2"]]);
+  });
+
+  it("sorts by due date: soonest first, timed before untimed, no date last", () => {
+    const { s, id } = setup();
+    expect(view(s, id, "due")).toEqual([["e", "c", "d", "a", "b"], ["r1", "r2"]]);
+  });
+
+  it("sorts by deadline (none last) and priority, ties keep manual order", () => {
+    const { s, id } = setup();
+    expect(view(s, id, "deadline")).toEqual([["c", "b", "a", "d", "e"], ["r1", "r2"]]);
+    expect(view(s, id, "priority")).toEqual([["b", "e", "a", "c", "d"], ["r2", "r1"]]);
+  });
+
+  it("sorts subtasks among themselves", () => {
+    const { s, a } = setup();
+    expect(subtasksOf(s, a).map((t) => t.title)).toEqual(["s1", "s2", "s3"]);
+    expect(subtasksOf(s, a, "priority").map((t) => t.title)).toEqual(["s2", "s3", "s1"]);
+  });
+
+  it("is saved per project, with manual stored as no value", () => {
+    const { s, id } = setup();
+    const other = addProject(s, { name: "Work" });
+    let next = setProjectSort(other.state, id, "priority");
+    expect(next.projects.find((p) => p.id === id)!.sort).toBe("priority");
+    expect(next.projects.find((p) => p.id === other.project.id)!.sort).toBeUndefined();
+    next = setProjectSort(next, id, "manual");
+    expect("sort" in next.projects.find((p) => p.id === id)!).toBe(false);
+    expect(() => setProjectSort(next, INBOX_ID, "due")).toThrow(/Inbox/);
+    expect(() => setProjectSort(next, "nope", "due")).toThrow(/not found/);
   });
 });
