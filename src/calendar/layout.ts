@@ -5,6 +5,15 @@ export const HOUR_PX = 48;
 export const DEFAULT_BLOCK_MIN = 30;
 export const SNAP_MIN = 15;
 
+/** Shortest a task block is drawn, in minutes: tall enough that its 15px completion circle is never clipped. */
+export const TASK_MIN_BLOCK_MIN = 25;
+/** Below this height (px) a task block shows one centred line (circle and title) and hides the time. */
+export const SHORT_BLOCK_PX = 40;
+
+/** Block height in px for a task lasting `durationMin`, as drawn in the hour grid. */
+export const taskBlockPx = (durationMin: number) => (Math.max(durationMin, TASK_MIN_BLOCK_MIN) / 60) * HOUR_PX - 3;
+export const isShortBlock = (durationMin: number) => taskBlockPx(durationMin) < SHORT_BLOCK_PX;
+
 /** n consecutive local dates starting at `start` (YYYY-MM-DD). */
 export function dayRange(start: string, n: number): string[] {
   const [y, m, d] = start.split("-").map(Number);

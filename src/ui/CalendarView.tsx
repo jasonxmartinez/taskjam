@@ -1,12 +1,12 @@
 import { ChevronLeft, ChevronRight, Flag } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { addDays, dayRange, DEFAULT_BLOCK_MIN, dragStartMinutes, formatDuration, HOUR_PX, layoutBlocks, minutesToTime, resizeDuration, snapMinutes, timeToMinutes } from "../calendar/layout";
+import { addDays, dayRange, DEFAULT_BLOCK_MIN, dragStartMinutes, formatDuration, HOUR_PX, isShortBlock, layoutBlocks, minutesToTime, resizeDuration, snapMinutes, TASK_MIN_BLOCK_MIN, timeToMinutes } from "../calendar/layout";
 import { eventsForDay, type CalEvent } from "../google/events";
 import { useGoogleEvents } from "../google/useGoogleEvents";
-import { localDate, updateTask, visibleTasks } from "../model/db";
+import { completeTask, localDate, uncompleteTask, updateTask, visibleTasks } from "../model/db";
 import type { Task } from "../model/types";
 import { useStore } from "../store";
-import { ICON } from "./common";
+import { Checkbox, ICON } from "./common";
 import { fmtTime, timeRange, tintFor } from "./format";
 import { useNarrow } from "./useWindowWidth";
 import type { QuickAddDefaults } from "./QuickAdd";
@@ -96,6 +96,40 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
   const move = (id: string, date: string, time: string | null) =>
     apply((s) => updateTask(s, id, { dueDate: date, dueTime: time }));
 
+  // The round checkbox on a task completes it: the task leaves the Calendar and an
+  // Undo message appears. It never opens the task, starts a drag or a resize, or adds a task.
+  const [toast, setToast] = useState<{ id: string; title: string } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const complete = (t: Task) => {
+    apply((s) => completeTask(s, t.id));
+    setToast({ id: t.id, title: t.title });
+  };
+  // A press that starts on the checkbox must not turn into a drag of its block.
+  const pressOnCheck = useRef(false);
+  const check = (t: Task, size: number) => (
+    <span
+      className="relative z-[1] flex shrink-0"
+      onPointerDown={() => {
+        pressOnCheck.current = true;
+        const release = () => (pressOnCheck.current = false);
+        window.addEventListener("pointerup", release, { once: true });
+        window.addEventListener("pointercancel", release, { once: true });
+      }}
+    >
+      <Checkbox task={t} size={size} onToggle={() => complete(t)} />
+    </span>
+  );
+  // Task blocks hold a button (the checkbox), so they are focusable divs that open on Enter or Space.
+  const openKeys = (e: React.KeyboardEvent, id: string) => {
+    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    onOpen(id);
+  };
+
   // Drag a task block's bottom edge to change its duration (15-minute steps).
   const [resizing, setResizing] = useState<{ id: string; durationMin: number } | null>(null);
   const resizeRef = useRef<{ id: string; durationMin: number } | null>(null);
@@ -140,7 +174,10 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [landing, setLanding] = useState<{ day: string; startMin: number } | null>(null);
   const onDragStart = (e: React.DragEvent, t: Task, timed: boolean) => {
-    if (resizeRef.current) return e.preventDefault();
+    if (resizeRef.current || pressOnCheck.current) {
+      pressOnCheck.current = false;
+      return e.preventDefault();
+    }
     e.dataTransfer.setData("text/task", t.id);
     e.dataTransfer.effectAllowed = "move";
     // Untimed tasks come from the all-day row; for those the pointer marks the start.
@@ -287,17 +324,22 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
               <EventChip key={e.id} event={e} />
             ))}
             {open.filter((t) => t.dueDate === d && !t.dueTime).map((t) => (
-              <button
+              <div
                 key={t.id}
+                role="button"
+                tabIndex={0}
                 draggable
                 onDragStart={(e) => onDragStart(e, t, false)}
                 onDragEnd={endDrag}
                 onClick={() => onOpen(t.id)}
-                className="block w-full truncate rounded-md px-2 py-0.5 text-left text-xs"
+                onKeyDown={(e) => openKeys(e, t.id)}
+                aria-label={`Open ${t.title}`}
+                className="flex w-full cursor-pointer items-center gap-1.5 rounded-md py-0.5 pl-1 pr-2 text-left text-xs"
                 style={{ background: tint(t) }}
               >
-                {t.title}
-              </button>
+                {check(t, 13)}
+                <span className="min-w-0 truncate">{t.title}</span>
+              </div>
             ))}
             {open.filter((t) => t.deadline === d && t.dueDate !== d).map((t) => (
               <button
@@ -335,7 +377,7 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
             const placed = layoutBlocks<Item>(
               items.map((item): { item: Item; top: number; height: number } =>
                 item.kind === "task"
-                  ? { item, top: timeToMinutes(item.task.dueTime!), height: Math.max(durationOf(item.task), 20) }
+                  ? { item, top: timeToMinutes(item.task.dueTime!), height: Math.max(durationOf(item.task), TASK_MIN_BLOCK_MIN) }
                   : { item, top: item.startMin, height: Math.max(item.endMin - item.startMin, 20) },
               ),
             );
@@ -392,9 +434,13 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
                   const task = p.item.task;
                   const active = resizing?.id === task.id;
                   const lifted = draggingId === task.id;
+                  // Short blocks keep the circle and title on one centred line, with no time line.
+                  const short = isShortBlock(durationOf(task));
                   return (
-                    <button
+                    <div
                       key={task.id}
+                      role="button"
+                      tabIndex={0}
                       draggable={!active}
                       onDragStart={(ev) => onDragStart(ev, task, true)}
                       onDragEnd={endDrag}
@@ -402,14 +448,21 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
                         ev.stopPropagation();
                         if (!justResized.current) onOpen(task.id);
                       }}
-                      className={`group absolute overflow-hidden rounded-[10px] px-2.5 py-1 text-left text-[13px] leading-[18px] ${active ? "z-10 shadow-overlay ring-1 ring-accent" : ""} ${lifted ? "opacity-40" : ""}`}
+                      onKeyDown={(ev) => openKeys(ev, task.id)}
+                      aria-label={`Open ${task.title}, ${fmtTime(task.dueTime!)}`}
+                      className={`group absolute cursor-pointer overflow-hidden rounded-[10px] pl-1.5 pr-2.5 text-left text-[13px] leading-[18px] ${short ? "flex items-center" : "py-1"} ${active ? "z-10 shadow-overlay ring-1 ring-accent" : ""} ${lifted ? "opacity-40" : ""}`}
                       style={{ ...pos, background: tint(task) }}
                       title={`${task.title}, ${formatDuration(durationOf(task))}`}
                     >
-                      <div className="truncate">{task.title}</div>
-                      <div className="truncate text-[11px] leading-[14px] text-ink-muted">
-                        {task.durationMin || active ? timeRange(task.dueTime!, durationOf(task)) : fmtTime(task.dueTime!)}
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {check(task, 15)}
+                        <span className="min-w-0 truncate">{task.title}</span>
                       </div>
+                      {!short && (
+                        <div className="truncate pl-[21px] text-[11px] leading-[14px] text-ink-muted">
+                          {task.durationMin || active ? timeRange(task.dueTime!, durationOf(task)) : fmtTime(task.dueTime!)}
+                        </div>
+                      )}
                       <div
                         role="separator"
                         aria-orientation="horizontal"
@@ -421,7 +474,7 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
                       >
                         <div className={`mx-auto mt-0.5 h-0.5 w-6 rounded bg-current ${active ? "opacity-60" : "opacity-0 group-hover:opacity-40"}`} />
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
                 {landing?.day === d && dragRef.current && (() => {
@@ -434,7 +487,7 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
                       className="pointer-events-none absolute left-1 right-1 z-10 overflow-hidden rounded-[10px] border-2 border-dashed border-accent px-2.5 py-1 text-[13px] leading-[18px] shadow-overlay"
                       style={{
                         top: (landing.startMin / 60) * HOUR_PX + 1,
-                        height: (Math.max(dur, 20) / 60) * HOUR_PX - 3,
+                        height: (Math.max(dur, TASK_MIN_BLOCK_MIN) / 60) * HOUR_PX - 3,
                         background: dragged ? tint(dragged) : undefined,
                       }}
                     >
@@ -453,6 +506,21 @@ export function CalendarView({ onOpen, onQuickAdd }: { onOpen: (id: string) => v
           })}
         </div>
       </div>
+      {toast && (
+        <div role="status" className="tj-anim-pop fixed bottom-6 left-1/2 z-50 flex w-[min(440px,calc(100vw-24px))] -translate-x-1/2 items-center justify-between gap-4 rounded-[10px] bg-ink px-4 py-2.5 text-sm text-surface shadow-overlay">
+          <span className="truncate">Completed {toast.title}</span>
+          <button
+            className="shrink-0 font-medium underline underline-offset-2"
+            onClick={() => {
+              const id = toast.id;
+              apply((s) => (s.tasks.some((t) => t.id === id) ? uncompleteTask(s, id) : s));
+              setToast(null);
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
     </div>
   );
 }
