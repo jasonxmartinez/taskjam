@@ -28,6 +28,12 @@ import {
   deleteTask,
   openCounts,
   parseDurationText,
+  canBeSubtask,
+  dropTask,
+  nextInList,
+  restoreTasks,
+  setTodayOrder,
+  updateTask,
 } from "./db";
 import { DEFAULT_PROJECT_COLOR, INBOX_ID } from "./types";
 
@@ -185,7 +191,103 @@ describe("dragging tasks in a project", () => {
     s = placeTask(s, ids[0], { projectId: q.project.id, sectionId: null, index: 0 });
     expect(titles()).toEqual([["three", "two"], []]);
     expect(s.tasks.find((t) => t.id === sub.task.id)!.projectId).toBe(q.project.id);
-    expect(() => placeTask(s, sub.task.id, { projectId: p.project.id, sectionId: null, index: 0 })).toThrow(/Subtasks/);
+    // A subtask dropped on a project (the sidebar) becomes a top-level task there.
+    s = placeTask(s, sub.task.id, { projectId: p.project.id, sectionId: null, index: 0 });
+    expect(titles()).toEqual([["sub", "three", "two"], []]);
+    expect(s.tasks.find((t) => t.id === sub.task.id)!.parentId).toBeNull();
+  });
+});
+
+describe("drag to nest and unnest", () => {
+  const setup = () => {
+    const p = addProject(emptyState(), { name: "School" });
+    const sec = addSection(p.state, { name: "Readings", projectId: p.project.id });
+    let s = sec.state;
+    const add = (title: string, extra: Partial<Parameters<typeof addTask>[1]> = {}) => {
+      const r = addTask(s, { projectId: p.project.id, ...extra, title });
+      s = r.state;
+      return r.task.id;
+    };
+    const a = add("a");
+    const b = add("b");
+    const c = add("c", { sectionId: sec.section.id });
+    const a1 = add("a1", { parentId: a });
+    const a2 = add("a2", { parentId: a });
+    return { s, p: p.project.id, sec: sec.section.id, a, b, c, a1, a2 };
+  };
+  const subs = (s: ReturnType<typeof setup>["s"], id: string) => subtasksOf(s, id).map((t) => t.title);
+
+  it("makes a task a subtask, in its new parent's project and section, without touching its due date", () => {
+    let { s, b, c, sec } = setup();
+    s = updateTask(s, b, { dueDate: "2026-12-04" });
+    s = dropTask(s, b, { parentId: c, beforeId: null });
+    expect(subs(s, c)).toEqual(["b"]);
+    const moved = s.tasks.find((t) => t.id === b)!;
+    expect(moved.sectionId).toBe(sec);
+    expect(moved.dueDate).toBe("2026-12-04");
+  });
+
+  it("keeps one level only", () => {
+    const { s, a, b, a1 } = setup();
+    expect(canBeSubtask(s, b, a)).toBe(true);
+    expect(canBeSubtask(s, a, b)).toBe(false); // a has subtasks
+    expect(canBeSubtask(s, b, a1)).toBe(false); // a1 is a subtask
+    expect(canBeSubtask(s, b, b)).toBe(false);
+    expect(() => dropTask(s, a, { parentId: b })).toThrow(/subtasks/);
+    expect(() => dropTask(s, b, { parentId: a1 })).toThrow(/subtasks/);
+  });
+
+  it("reorders subtasks, including in front of a done one", () => {
+    let { s, a, a1, a2 } = setup();
+    s = dropTask(s, a2, { parentId: a, beforeId: a1 });
+    expect(subs(s, a)).toEqual(["a2", "a1"]);
+    s = completeTask(s, a2);
+    s = dropTask(s, a1, { parentId: a, beforeId: a2 });
+    expect(subs(s, a)).toEqual(["a1", "a2"]);
+  });
+
+  it("turns a subtask back into a top-level task where it is dropped", () => {
+    let { s, p, a, b, a1 } = setup();
+    s = dropTask(s, a1, { parentId: null, projectId: p, sectionId: null, beforeId: b });
+    expect(projectTasks(s, p).unsectioned.map((t) => t.title)).toEqual(["a", "a1", "b"]);
+    expect(subs(s, a)).toEqual(["a2"]);
+    expect(nextInList(s, a)).toBe(a1);
+  });
+
+  it("undoes by putting back the saved tasks", () => {
+    const { s, b, c } = setup();
+    const next = dropTask(s, b, { parentId: c });
+    const after = new Map(next.tasks.map((t) => [t.id, t]));
+    const saved = s.tasks.filter((t) => after.get(t.id) !== t);
+    expect(restoreTasks(next, saved)).toEqual(s);
+  });
+});
+
+describe("Today's own order", () => {
+  it("keeps the usual sort until a task is moved, then keeps the saved order and merges new tasks in", () => {
+    const day = "2026-12-04";
+    let s = emptyState();
+    const add = (title: string, dueTime: string | null) => {
+      const r = addTask(s, { title, dueDate: day, dueTime });
+      s = r.state;
+      return r.task.id;
+    };
+    const nine = add("nine", "09:00");
+    const one = add("one", "13:00");
+    const three = add("three", "15:30");
+    const titles = () => todayTasks(s, day).today.map((t) => t.title);
+    expect(titles()).toEqual(["nine", "one", "three"]);
+    s = setTodayOrder(s, day, [three, nine, one]);
+    expect(titles()).toEqual(["three", "nine", "one"]);
+    // The project order is untouched.
+    expect(s.tasks.map((t) => t.order)).toEqual([0, 1, 2]);
+    add("ten", "10:00");
+    expect(titles()).toEqual(["three", "nine", "ten", "one"]);
+    // A saved order from another day doesn't count.
+    expect(todayTasks(s, "2026-12-05").today).toEqual([]);
+    s = updateTask(s, three, { dueDate: "2026-12-05" });
+    s = updateTask(s, nine, { dueDate: "2026-12-05" });
+    expect(todayTasks(s, "2026-12-05").today.map((t) => t.title)).toEqual(["nine", "three"]);
   });
 });
 
@@ -270,7 +372,7 @@ describe("project sort", () => {
     const sec = addSection(p.state, { name: "Readings", projectId: p.project.id });
     let s = sec.state;
     const add = (title: string, extra: Record<string, unknown> = {}) => {
-      const r = addTask(s, { title, projectId: p.project.id, ...extra });
+      const r = addTask(s, { projectId: p.project.id, ...extra, title });
       s = r.state;
       return r.task.id;
     };

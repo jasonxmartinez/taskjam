@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Ellipsis } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, setProjectDescription, setProjectSort, todayTasks, updateTask } from "../model/db";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { addSection, deadlinesSoon, dropTask, hiddenProjectIds, doneToday, inboxTasks, localDate, nextInList, projectTasks, renameProject, setProjectColor, setProjectDescription, setProjectSort, setTodayOrder, subtasksOf, todayTasks, updateTask } from "../model/db";
 import { INBOX_ID, PROJECT_DESCRIPTION_MAX, TASK_SORTS, type Priority, type Project, type Task, type TaskSort } from "../model/types";
 import { useStore } from "../store";
 import { ColorPicker } from "./ColorPicker";
@@ -11,21 +11,27 @@ import { ProjectMenu } from "./ProjectMenu";
 import { useProjectActions } from "./projectActions";
 import { InlineAddTask } from "./InlineAddTask";
 import { TaskRow, type RowContext } from "./TaskRow";
+import { planDrop, type ListRow } from "./dropPlan";
+import { DropLine, useTaskDrag } from "./taskDrag";
 
 /** How a task detail opens: plain, with Move to showing, or with the Due field open. */
 export type OpenMode = "move" | "due" | undefined;
 export type OnOpen = (id: string, mode?: OpenMode) => void;
 
-/** Where a dragged task lands in a project view. */
-type Target = { projectId: string; sectionId: string | null };
-type DropAt = { key: string; index: number } | null;
-const keyOf = (t: Target) => `${t.projectId}:${t.sectionId ?? ""}`;
+/**
+ * Where a list takes dropped tasks: a project list (top list, a section or a subproject) or Today.
+ * Lists without one (Inbox, Overdue, Deadlines soon) take no drops, but their rows can still be
+ * dragged onto a project in the sidebar or the Calendar.
+ */
+type DropTarget = { kind: "project"; projectId: string; sectionId: string | null } | { kind: "today"; date: string };
+const keyOf = (t: DropTarget) => (t.kind === "today" ? "today" : `${t.projectId}:${t.sectionId ?? ""}`);
 
 /**
- * A task list. Rows can always be dragged (onto a project in the sidebar, for example);
- * with `target`, the list also accepts drops and shows where the task will land.
- * Under any Sort by other than Manual, a drop can only move a task here from another list:
- * it lands where the sort puts it, so no line is shown.
+ * A task list, with each top-level task's open subtasks under it. Every open row can be dragged.
+ * With `target`, the list also takes drops: near the top or bottom of a row the task moves there
+ * (a 2px line shows where); on the middle of a top-level row it becomes that task's subtask.
+ * Under any Sort by other than Manual nothing reorders by hand: a drop only moves a task into this
+ * list or under another task, and it lands where the sort puts it.
  */
 function List({
   tasks,
@@ -35,8 +41,6 @@ function List({
   selected,
   onHover,
   target,
-  dropAt,
-  setDropAt,
   sort = "manual",
 }: {
   tasks: Task[];
@@ -45,69 +49,98 @@ function List({
   empty?: string;
   selected?: string | null;
   onHover?: (id: string) => void;
-  target?: Target;
-  dropAt?: DropAt;
-  setDropAt?: (d: DropAt) => void;
+  target?: DropTarget;
   sort?: TaskSort;
 }) {
-  const { apply } = useStore();
-  const [dragging, setDragging] = useState<string | null>(null);
-  const manual = sort === "manual";
+  const { state } = useStore();
+  const drag = useTaskDrag();
   const key = target ? keyOf(target) : "";
-  const dropIndex = target && dropAt?.key === key ? dropAt.index : -1;
-  const showAt = manual ? dropIndex : -1;
-  const accepts = (e: React.DragEvent) => !!target && e.dataTransfer.types.includes(TASK_MIME);
-  const over = (e: React.DragEvent, index: number) => {
-    if (!accepts(e)) return;
+  const rows: ListRow[] = tasks.flatMap((t) => [
+    { task: t, depth: 0 as const },
+    ...subtasksOf(state, t.id, sort)
+      .filter((x) => !x.completedAt)
+      .map((x) => ({ task: x, depth: 1 as const })),
+  ]);
+  const plan = target && drag.drop?.key === key ? drag.drop.plan : null;
+  const accepts = (e: React.DragEvent) => !!target && !!drag.dragging && e.dataTransfer.types.includes(TASK_MIME);
+
+  const over = (e: React.DragEvent, at: number, y: number) => {
+    if (!accepts(e) || !target) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
-    if (dropAt?.key !== key || dropAt.index !== index) setDropAt?.({ key, index });
+    const id = drag.dragging!;
+    const dragged = state.tasks.find((t) => t.id === id);
+    if (!dragged) return;
+    const inList = rows.some((r) => r.depth === 0 && r.task.id === id);
+    let p = planDrop(state, rows, id, at, y, { nest: true, reorder: sort === "manual", inList });
+    // Dragging never changes a due date, so only tasks due today can take a place in Today.
+    if (p && target.kind === "today" && !p.parentId && !dragged.parentId && dragged.dueDate !== target.date) p = null;
+    drag.setDrop(key, p);
   };
+
   const dropped = (e: React.DragEvent) => {
-    if (!accepts(e)) return;
+    if (!accepts(e) || !target) return;
     e.preventDefault();
     e.stopPropagation();
-    const id = e.dataTransfer.getData(TASK_MIME);
-    const index = showAt >= 0 ? showAt : tasks.length;
-    setDropAt?.(null);
-    if (!id || !target) return;
-    // Indexes count the list as shown, including the dragged task itself.
-    const from = tasks.findIndex((t) => t.id === id);
-    // Sorted lists can't be reordered by hand: a drop only moves a task in from elsewhere.
-    if (!manual && from >= 0) return;
-    apply((s) => placeTask(s, id, { ...target, index: from >= 0 && from < index ? index - 1 : index }));
+    const id = drag.dragging!;
+    if (!plan) return drag.end();
+    if (plan.parentId) {
+      drag.commit(id, plan, (s) => dropTask(s, id, { parentId: plan.parentId, beforeId: plan.beforeId }));
+    } else if (target.kind === "project") {
+      drag.commit(id, plan, (s) => dropTask(s, id, { parentId: null, projectId: target.projectId, sectionId: target.sectionId, beforeId: plan.beforeId }));
+    } else {
+      const date = target.date;
+      drag.commit(id, plan, (s) => {
+        let next = s;
+        const task = s.tasks.find((t) => t.id === id)!;
+        // A subtask taken out lands right after its old parent in the project.
+        if (task.parentId) next = dropTask(s, id, { parentId: null, beforeId: nextInList(s, task.parentId) });
+        if (next.tasks.find((t) => t.id === id)?.dueDate !== date) return next;
+        const ids = tasks.filter((t) => !t.completedAt && t.id !== id).map((t) => t.id);
+        const at = plan.beforeId ? ids.indexOf(plan.beforeId) : -1;
+        ids.splice(at < 0 ? ids.length : at, 0, id);
+        return setTodayOrder(next, date, ids);
+      });
+    }
   };
-  const line = <div className="h-0.5 rounded bg-accent" />;
 
   if (!tasks.length && !target) return empty ? <div className="py-3 text-sm text-ink-muted">{empty}</div> : null;
+  const draggingHere = !!target && !!drag.dragging;
   return (
-    <div onDragOver={(e) => over(e, tasks.length)} onDrop={dropped} className={target && dropAt ? "min-h-8 pb-1" : ""}>
-      {tasks.map((t, i) => (
-        <div
-          key={t.id}
-          draggable={!t.completedAt}
-          onDragStart={(e) => {
-            e.dataTransfer.setData(TASK_MIME, t.id);
-            e.dataTransfer.effectAllowed = "move";
-            setDragging(t.id);
-          }}
-          onDragEnd={() => {
-            setDragging(null);
-            setDropAt?.(null);
-          }}
-          onDragOver={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            over(e, e.clientY - r.top < r.height / 2 ? i : i + 1);
-          }}
-          className={dragging === t.id ? "opacity-40" : ""}
-        >
-          {showAt === i && line}
-          <TaskRow task={t} onOpen={(id) => onOpen(id)} context={context} selected={selected === t.id} onHover={onHover} sort={sort} />
-        </div>
-      ))}
-      {showAt === tasks.length && line}
-      {!tasks.length && empty && dropIndex < 0 && <div className="py-2 text-sm text-ink-muted">{empty}</div>}
+    <div
+      onDragOver={(e) => over(e, rows.length, 0)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) drag.clearDrop(key);
+      }}
+      onDrop={dropped}
+      className={draggingHere && !rows.length ? "min-h-8" : ""}
+    >
+      {rows.map((r, i) => {
+        const dimmed = drag.dragging === r.task.id || (r.depth === 1 && drag.dragging === r.task.parentId);
+        return (
+          <Fragment key={r.task.id}>
+            {plan?.line && plan.gap === i && <DropLine plan={plan} />}
+            <div
+              draggable={!r.task.completedAt}
+              onDragStart={(e) => {
+                e.stopPropagation();
+                drag.start(e, r.task);
+              }}
+              onDragEnd={drag.end}
+              onDragOver={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                over(e, i, (e.clientY - box.top) / box.height);
+              }}
+              className={dimmed ? "opacity-40" : ""}
+            >
+              <TaskRow task={r.task} onOpen={(id) => onOpen(id)} context={context} indent={r.depth === 1} selected={selected === r.task.id} onHover={onHover} />
+            </div>
+          </Fragment>
+        );
+      })}
+      {plan?.line && plan.gap === rows.length && <DropLine plan={plan} />}
+      {!tasks.length && empty && !plan && <div className="py-2 text-sm text-ink-muted">{empty}</div>}
     </div>
   );
 }
@@ -210,7 +243,7 @@ export function TodayView({ onOpen }: { onOpen: OnOpen }) {
         </>
       )}
       <GroupHeader>Today</GroupHeader>
-      <List tasks={todays} onOpen={onOpen} context="today" empty="Nothing due today." />
+      <List tasks={todays} onOpen={onOpen} context="today" empty="Nothing due today." target={{ kind: "today", date: today }} />
       <InlineAddTask slot="today" defaults={{ projectId: INBOX_ID, dueDate: today }} />
       {soon.length > 0 && (
         <>
@@ -499,18 +532,17 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
   const { state, apply } = useStore();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [dropAt, setDropAt] = useState<DropAt>(null);
   const project = state.projects.find((p) => p.id === projectId);
   if (!project) return null;
   const sort = project.sort ?? "manual";
   const { unsectioned, sections } = projectTasks(state, projectId, sort);
   const subprojects = state.projects.filter((p) => p.parentId === projectId && !p.archived).sort((a, b) => a.order - b.order);
-  const dnd = { dropAt, setDropAt, onOpen, sort, context: "project" as const };
+  const dnd = { onOpen, sort, context: "project" as const };
   // Tasks outside any section get their own heading once there are other groups to tell them from.
   const grouped = sections.length > 0 || subprojects.length > 0;
 
   return (
-    <div onDragEnd={() => setDropAt(null)}>
+    <div>
       <ProjectTitle key={projectId} projectId={projectId} />
       <SortPill project={project} />
       {hiddenProjectIds(state).has(projectId) && <ArchivedNote projectId={projectId} />}
@@ -522,7 +554,7 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
             </h2>
           </div>
         )}
-        <List tasks={unsectioned} target={{ projectId, sectionId: null }} {...dnd} />
+        <List tasks={unsectioned} target={{ kind: "project", projectId, sectionId: null }} {...dnd} />
         <InlineAddTask slot={`${projectId}:`} defaults={{ projectId }} />
       </div>
       {sections.map(({ section, tasks }) => (
@@ -530,7 +562,7 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
           <GroupHeader>
             {section.name} <span className="ml-1.5 font-normal">{tasks.length}</span>
           </GroupHeader>
-          <List tasks={tasks} target={{ projectId, sectionId: section.id }} {...dnd} />
+          <List tasks={tasks} target={{ kind: "project", projectId, sectionId: section.id }} {...dnd} />
           <InlineAddTask slot={`${projectId}:${section.id}`} defaults={{ projectId, sectionId: section.id }} />
         </div>
       ))}
@@ -542,14 +574,14 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
               <Dot color={sp.color} />
               {sp.name}
             </h2>
-            <List tasks={u} target={{ projectId: sp.id, sectionId: null }} {...dnd} />
+            <List tasks={u} target={{ kind: "project", projectId: sp.id, sectionId: null }} {...dnd} />
             <InlineAddTask slot={`${sp.id}:`} defaults={{ projectId: sp.id }} />
             {ss.map(({ section, tasks }) => (
               <div key={section.id}>
                 <GroupHeader>
                   {section.name} <span className="ml-1.5 font-normal">{tasks.length}</span>
                 </GroupHeader>
-                <List tasks={tasks} target={{ projectId: sp.id, sectionId: section.id }} {...dnd} />
+                <List tasks={tasks} target={{ kind: "project", projectId: sp.id, sectionId: section.id }} {...dnd} />
                 <InlineAddTask slot={`${sp.id}:${section.id}`} defaults={{ projectId: sp.id, sectionId: section.id }} />
               </div>
             ))}
