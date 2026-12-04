@@ -291,3 +291,36 @@
     animation: none;
   }
 }
+
+/*
+ * Drag and drop: the lifted copy that follows the pointer (a native drag image, so it is drawn
+ * once at drag start) and the 2px drop line.
+ */
+.tj-lifted {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  padding: 4px 18px 22px;
+  pointer-events: none;
+}
+.tj-lifted-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 360px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: 0 16px 40px rgba(40, 34, 24, 0.18);
+  color: var(--ink);
+  font: 400 14px/20px "Inter Variable", Inter, -apple-system, system-ui, sans-serif;
+}
+.tj-lifted-card span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

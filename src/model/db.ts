@@ -346,26 +346,100 @@ export function moveTask(
 }
 
 /**
- * Drag and drop in a project view: puts a top-level task at `index` among the open
- * top-level tasks of `projectId` + `sectionId`, moving it (and its subtasks) there if needed.
+ * Whether `id` may go under `parentId` as a subtask. One level only: the parent must be an open
+ * top-level task, and a task that has subtasks of its own (open or done) cannot become one.
+ */
+export function canBeSubtask(s: AppState, id: string, parentId: string): boolean {
+  if (id === parentId) return false;
+  const task = byId(s.tasks, id);
+  const parent = byId(s.tasks, parentId);
+  if (!task || !parent || parent.parentId || parent.completedAt) return false;
+  return !s.tasks.some((t) => t.parentId === id);
+}
+
+/** Inserts `id` before `beforeId` (or at the end) in `siblings` and renumbers them 0, 1, 2... */
+function renumber(s: AppState, id: string, siblings: Task[], beforeId: string | null | undefined, patch: Partial<Task>): AppState {
+  const moved = { ...byId(s.tasks, id)!, ...patch };
+  const list = siblings.filter((t) => t.id !== id).sort(manualOrder);
+  const at = beforeId ? list.findIndex((t) => t.id === beforeId) : -1;
+  list.splice(at < 0 ? list.length : at, 0, moved);
+  const order = new Map(list.map((t, i) => [t.id, i]));
+  return {
+    ...s,
+    tasks: s.tasks.map((t) => (t.id === id ? { ...moved, order: order.get(id)! } : order.has(t.id) ? { ...t, order: order.get(t.id)! } : t)),
+  };
+}
+
+/**
+ * Drag and drop: puts a task before `beforeId` (null = at the end) in a list.
+ * - With `parentId`, the task becomes (or stays) a subtask of that task and moves to the parent's
+ *   project and section. Subtask order counts done subtasks too, as Task detail shows them.
+ * - Without, it becomes (or stays) a top-level task of `projectId` + `sectionId` (default: where it
+ *   is now), and its subtasks travel with it. Only open top-level tasks are renumbered.
+ * Due dates never change.
+ */
+export function dropTask(
+  s: AppState,
+  id: string,
+  to: { parentId: string | null; projectId?: string; sectionId?: string | null; beforeId?: string | null },
+): AppState {
+  const task = byId(s.tasks, id);
+  if (!task) throw new Error("Task not found");
+  if (to.parentId) {
+    const parent = byId(s.tasks, to.parentId);
+    if (!parent) throw new Error("Parent task not found");
+    if (!canBeSubtask(s, id, to.parentId)) {
+      throw new Error(s.tasks.some((t) => t.parentId === id) ? "A task with subtasks can't become a subtask" : "Subtasks can't have their own subtasks");
+    }
+    const siblings = s.tasks.filter((t) => t.parentId === parent.id);
+    return renumber(s, id, siblings, to.beforeId, { parentId: parent.id, projectId: parent.projectId, sectionId: parent.sectionId });
+  }
+  const projectId = to.projectId ?? task.projectId;
+  const sectionId = to.sectionId === undefined ? task.sectionId : to.sectionId;
+  let next = task.projectId === projectId && task.sectionId === sectionId ? s : moveTask(s, id, { projectId, sectionId });
+  if (task.parentId) next = updateTask(next, id, { parentId: null });
+  const siblings = next.tasks.filter((t) => !t.completedAt && !t.parentId && t.projectId === projectId && t.sectionId === sectionId);
+  return renumber(next, id, siblings, to.beforeId, {});
+}
+
+/**
+ * Drag and drop by position: puts a task at `index` among the open top-level tasks of
+ * `projectId` + `sectionId`, moving it (and its subtasks) there if needed. A subtask dropped this way
+ * (on a project in the sidebar, for example) becomes a top-level task there.
  */
 export function placeTask(
   s: AppState,
   id: string,
   to: { projectId: string; sectionId: string | null; index: number },
 ): AppState {
-  const task = byId(s.tasks, id);
-  if (!task) throw new Error("Task not found");
-  if (task.parentId) throw new Error("Subtasks move with their parent");
-  let next = task.projectId === to.projectId && task.sectionId === to.sectionId ? s : moveTask(s, id, to);
-  const moved = byId(next.tasks, id)!;
-  const list = next.tasks
+  if (!byId(s.tasks, id)) throw new Error("Task not found");
+  const list = s.tasks
     .filter((t) => !t.completedAt && !t.parentId && t.projectId === to.projectId && t.sectionId === to.sectionId && t.id !== id)
-    .sort((a, b) => a.order - b.order);
-  list.splice(Math.max(0, Math.min(to.index, list.length)), 0, moved);
-  const order = new Map(list.map((t, i) => [t.id, i]));
-  next = { ...next, tasks: next.tasks.map((t) => (order.has(t.id) ? { ...t, order: order.get(t.id)! } : t)) };
-  return next;
+    .sort(manualOrder);
+  const before = list[Math.max(0, to.index)] ?? null;
+  return dropTask(s, id, { parentId: null, projectId: to.projectId, sectionId: to.sectionId, beforeId: before?.id ?? null });
+}
+
+/** The open top-level task right after `id` in its project list (manual order), if any. */
+export function nextInList(s: AppState, id: string): string | null {
+  const task = byId(s.tasks, id);
+  if (!task) return null;
+  const list = s.tasks
+    .filter((t) => !t.completedAt && !t.parentId && t.projectId === task.projectId && t.sectionId === task.sectionId)
+    .sort(manualOrder);
+  return list[list.findIndex((t) => t.id === id) + 1]?.id ?? null;
+}
+
+/** Saves Today's order on `date`: the tasks in `ids`, top to bottom. */
+export function setTodayOrder(s: AppState, date: string, ids: string[]): AppState {
+  const order = new Map(ids.map((id, i) => [id, i]));
+  return { ...s, tasks: s.tasks.map((t) => (order.has(t.id) ? { ...t, todayOrder: { date, order: order.get(t.id)! } } : t)) };
+}
+
+/** Puts back the saved copies of tasks (Undo after a drop). Tasks deleted since stay deleted. */
+export function restoreTasks(s: AppState, saved: Task[]): AppState {
+  const back = new Map(saved.map((t) => [t.id, t]));
+  return { ...s, tasks: s.tasks.map((t) => back.get(t.id) ?? t) };
 }
 
 /** Deletes a task and its subtasks. */
@@ -465,8 +539,27 @@ export function todayTasks(s: AppState, today: string): { overdue: Task[]; today
   const live = visibleTasks(s).filter((t) => open(t) && !t.parentId && t.dueDate);
   return {
     overdue: live.filter((t) => t.dueDate! < today).sort(sortTasks),
-    today: live.filter((t) => t.dueDate === today).sort(sortTasks),
+    today: inTodayOrder(live.filter((t) => t.dueDate === today), today),
   };
+}
+
+/**
+ * Today's list: tasks dragged into place today keep that order. The rest keep the usual sort (time,
+ * then priority) and each goes right after the last placed task that sorts before it.
+ */
+function inTodayOrder(tasks: Task[], today: string): Task[] {
+  const placed = tasks.filter((t) => t.todayOrder?.date === today).sort((a, b) => a.todayOrder!.order - b.todayOrder!.order);
+  const rest = tasks.filter((t) => t.todayOrder?.date !== today).sort(sortTasks);
+  // after[i + 1] holds the unplaced tasks that follow placed[i]; after[0] goes first.
+  const after: Task[][] = placed.map(() => []).concat([[]]);
+  for (const t of rest) {
+    let j = -1;
+    placed.forEach((p, i) => {
+      if (sortTasks(p, t) <= 0) j = i;
+    });
+    after[j + 1].push(t);
+  }
+  return [...after[0], ...placed.flatMap((p, i) => [p, ...after[i + 1]])];
 }
 
 /** Tasks finished today that were on Today; they stay there, struck through, until tomorrow. */

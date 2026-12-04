@@ -65,6 +65,11 @@ export interface Task {
   completedAt: number | null;
   createdAt: number;
   order: number;
+  /**
+   * Place in Today's list, set when the task is dragged there. A task sits in Today and in its project
+   * at once, so Today keeps its own order. Only counts on `date`; missing on tasks never moved in Today.
+   */
+  todayOrder?: { date: string; order: number };
 }
 
 export interface Label {

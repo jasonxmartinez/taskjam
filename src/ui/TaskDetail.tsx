@@ -1,10 +1,11 @@
 import { Check, Ellipsis, FolderInput, Pause, Play, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatDuration } from "../calendar/layout";
 import {
   addTask,
   completeTask,
   deleteTask,
+  dropTask,
   elapsedSec,
   formatHMS,
   localDate,
@@ -25,6 +26,9 @@ import { useStore, useTick } from "../store";
 import { Backdrop, Checkbox, Dot, ICON } from "./common";
 import { breadcrumb, fmtTime, monthDay, PRIORITY_RING, shortDay } from "./format";
 import type { OpenMode } from "./Views";
+import { planSubtaskDrop } from "./dropPlan";
+import { TASK_MIME } from "./ProjectSidebar";
+import { DropLine, useTaskDrag } from "./taskDrag";
 
 type Field = "due" | "deadline" | "priority" | "repeat" | "labels" | "reminders";
 
@@ -569,25 +573,65 @@ function RemindersEditor({ task, set }: { task: Task; set: SetFn }) {
   );
 }
 
+/** Subtasks with their own drag to reorder (no nesting here). Done subtasks can't be dragged. */
 function Subtasks({ task, subs, onOpen }: { task: Task; subs: Task[]; onOpen: (id: string) => void }) {
   const { apply } = useStore();
+  const drag = useTaskDrag();
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const doneCount = subs.filter((s) => s.completedAt).length;
+  const key = `detail:${task.id}`;
+  const plan = drag.drop?.key === key ? drag.drop.plan : null;
+  // Only this task's own subtasks reorder here.
+  const ours = (e: React.DragEvent) => !!drag.dragging && subs.some((x) => x.id === drag.dragging) && e.dataTransfer.types.includes(TASK_MIME);
+  const over = (e: React.DragEvent, at: number, y: number) => {
+    if (!ours(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    drag.setDrop(key, planSubtaskDrop(subs, drag.dragging!, at, y));
+  };
   return (
     <div className="mt-5">
       <div className="tj-label">
         Subtasks{subs.length > 0 && ` · ${doneCount} of ${subs.length}`}
       </div>
-      <div className="mt-1">
-        {subs.map((st) => (
-          <div key={st.id} className="flex items-center gap-3 border-b border-line py-2">
-            <Checkbox task={st} size={18} onToggle={() => apply((s) => (st.completedAt ? uncompleteTask(s, st.id) : completeTask(s, st.id)))} />
-            <button className={`min-w-0 flex-1 truncate text-left ${st.completedAt ? "text-ink-muted line-through" : ""}`} onClick={() => onOpen(st.id)}>
-              {st.title}
-            </button>
-          </div>
+      <div
+        className="mt-1"
+        onDragOver={(e) => over(e, subs.length, 0)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) drag.clearDrop(key);
+        }}
+        onDrop={(e) => {
+          if (!ours(e)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const id = drag.dragging!;
+          if (!plan) return drag.end();
+          drag.commit(id, plan, (s) => dropTask(s, id, { parentId: task.id, beforeId: plan.beforeId }));
+        }}
+      >
+        {subs.map((st, i) => (
+          <Fragment key={st.id}>
+            {plan?.gap === i && <DropLine plan={plan} />}
+            <div
+              draggable={!st.completedAt}
+              onDragStart={(e) => drag.start(e, st)}
+              onDragEnd={drag.end}
+              onDragOver={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                over(e, i, (e.clientY - box.top) / box.height);
+              }}
+              className={`flex items-center gap-3 border-b border-line py-2 ${drag.dragging === st.id ? "opacity-40" : ""}`}
+            >
+              <Checkbox task={st} size={18} onToggle={() => apply((s) => (st.completedAt ? uncompleteTask(s, st.id) : completeTask(s, st.id)))} />
+              <button className={`min-w-0 flex-1 truncate text-left ${st.completedAt ? "text-ink-muted line-through" : ""}`} onClick={() => onOpen(st.id)}>
+                {st.title}
+              </button>
+            </div>
+          </Fragment>
         ))}
+        {plan?.gap === subs.length && <DropLine plan={plan} />}
       </div>
       {adding ? (
         <input

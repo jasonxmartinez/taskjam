@@ -14,6 +14,7 @@ import { Sidebar, type View } from "./ui/Sidebar";
 import { useSidebarState } from "./ui/sidebarState";
 import { AllProjectsView } from "./ui/AllProjectsView";
 import { ProjectActionsProvider } from "./ui/projectActions";
+import { TaskDragProvider } from "./ui/taskDrag";
 import { InboxView, ProjectView, TodayView, type OpenMode } from "./ui/Views";
 import { NewProjectPage } from "./ui/NewProjectPage";
 import { InlineAddProvider } from "./ui/InlineAddTask";
@@ -117,6 +118,7 @@ export function App() {
 
   return (
     <ProjectActionsProvider onRemoved={onProjectsRemoved} onNewProject={onNewProject}>
+    <TaskDragProvider>
     <div data-tauri-drag-region className="flex h-screen bg-surface-sidebar text-ink">
       <Sidebar
         collapsed={sidebar.collapsed}
@@ -162,6 +164,7 @@ export function App() {
       {showSettings && <SettingsDialog settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} onGoogleChange={() => setGoogleVersion((v) => v + 1)} onUpdateFound={setUpdate} />}
       {open && <TaskDetail key={open.id} id={open.id} mode={open.mode} onClose={() => setOpen(null)} onOpen={(id) => setOpen(id)} />}
     </div>
+    </TaskDragProvider>
     </ProjectActionsProvider>
   );
 }
