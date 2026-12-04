@@ -42,7 +42,7 @@ const NAME = String.raw`"[^"]+"|[^\s#@/{}"]+`;
 const unquote = (s: string) => s.replace(/^"|"$/g, "");
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
-function resolve<T extends { id: string; name: string }>(items: T[], typed: string): T | null {
+export function resolve<T extends { id: string; name: string }>(items: T[], typed: string): T | null {
   const q = norm(typed);
   if (!q) return null;
   return (
