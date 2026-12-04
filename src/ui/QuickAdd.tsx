@@ -1,32 +1,16 @@
 import { CircleHelp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { addProject, addSection, addTask, deleteTask, localDate } from "../model/db";
-import { INBOX_ID, type AppState } from "../model/types";
+import { deleteTask, localDate } from "../model/db";
+import { addParsedTasks, type AddDefaults } from "../parser/addParsed";
 import { applySuggestion, completeAt } from "../parser/autocomplete";
-import { parseQuickAdd, toNewTask, type ParsedTask, type TokenType } from "../parser/quickAdd";
+import { parseQuickAdd, type ParsedTask, type TokenType } from "../parser/quickAdd";
 import { loadSettings } from "../settings";
 import { useStore } from "../store";
 import { Dot } from "./common";
-import { breadcrumb, shortDay, tintFor } from "./format";
+import { breadcrumb, shortDay } from "./format";
+import { Highlights } from "./Highlights";
 
-export interface QuickAddDefaults {
-  projectId?: string;
-  sectionId?: string | null;
-  dueDate?: string;
-  dueTime?: string;
-}
-
-/** Pastel fill per recognized token, as in the design system's quick add. */
-const TINT: Record<TokenType, string> = {
-  project: "var(--tint-purple)",
-  section: "var(--tint-blue)",
-  priority: "var(--tint-red)",
-  label: "var(--tint-green)",
-  due: "var(--tint-yellow)",
-  deadline: "var(--tint-red)",
-  recurrence: "var(--tint-orange)",
-  duration: "var(--tint-grey)",
-};
+export type QuickAddDefaults = AddDefaults;
 
 const HELP: [string, string][] = [
   ["#Project  #Parent/Sub", "Project"],
@@ -97,36 +81,11 @@ export function QuickAdd({ defaults, onClose, variant = "modal", closeOnSave = f
 
   /** Adds parsed tasks; returns the new ids, or null on error. */
   const addAll = (list: ParsedTask[]): string[] | null => {
-    const ids: string[] = [];
+    let ids: string[] = [];
     const err = apply((s) => {
-      let next: AppState = s;
-      for (const parsed of list) {
-        let projectId = parsed.projectId ?? defaults.projectId ?? INBOX_ID;
-        let sectionId = parsed.projectId || !defaults.projectId ? parsed.sectionId : (defaults.sectionId ?? null);
-        // Unknown names are created, not rejected.
-        if (parsed.unresolvedProject) {
-          const made = addProject(next, { name: parsed.unresolvedProject.split("/").pop()! });
-          next = made.state;
-          projectId = made.project.id;
-        }
-        if (parsed.unresolvedSection && projectId !== INBOX_ID) {
-          const made = addSection(next, { name: parsed.unresolvedSection, projectId });
-          next = made.state;
-          sectionId = made.section.id;
-        }
-        const fields = toNewTask(parsed);
-        const res = addTask(next, {
-          ...fields,
-          projectId,
-          sectionId,
-          dueDate: fields.dueDate ?? defaults.dueDate ?? null,
-          dueTime: fields.dueDate ? fields.dueTime : (defaults.dueTime ?? null),
-          reminders: [...loadSettings().defaultReminders],
-        });
-        next = res.state;
-        ids.push(res.task.id);
-      }
-      return next;
+      const res = addParsedTasks(s, list, defaults, loadSettings().defaultReminders);
+      ids = res.ids;
+      return res.state;
     });
     if (err) {
       setError(err);
@@ -204,45 +163,11 @@ export function QuickAdd({ defaults, onClose, variant = "modal", closeOnSave = f
   })();
   const undone = toast && toast.ids.every((id) => !state.tasks.some((t) => t.id === id));
 
-  const tokenTint = (type: TokenType) =>
-    type === "project" && parsed.projectId ? tintFor(state.projects.find((p) => p.id === parsed.projectId)?.color) : TINT[type];
-
-  // The highlights are drawn in a copy of the text that sits exactly under (and over) the box.
-  const mirror = (layer: "under" | "over") => {
-    const parts: React.ReactNode[] = [];
-    let pos = 0;
-    for (const t of parsed.tokens) {
-      if (t.start < pos) continue;
-      parts.push(text.slice(pos, t.start));
-      parts.push(
-        layer === "under" ? (
-          <span key={t.start} className="rounded-[5px] [box-decoration-break:clone]" style={{ background: tokenTint(t.type), boxShadow: `0 0 0 2px ${tokenTint(t.type)}` }}>
-            {t.text}
-          </span>
-        ) : (
-          <span
-            key={t.start}
-            title="Click to keep as plain text"
-            className="pointer-events-auto cursor-pointer rounded-[5px]"
-            onMouseDown={(e) => {
-              e.preventDefault();
-              setOff((o) => new Set(o).add(t.type));
-              ref.current?.focus();
-            }}
-          >
-            {t.text}
-          </span>
-        ),
-      );
-      pos = t.end;
-    }
-    parts.push(text.slice(pos) + "\u200b");
-    return (
-      <div aria-hidden className={`pointer-events-none absolute inset-0 whitespace-pre-wrap break-words text-transparent ${layer === "over" ? "z-10" : ""}`}>
-        {parts}
-      </div>
-    );
+  const plain = (type: TokenType) => {
+    setOff((o) => new Set(o).add(type));
+    ref.current?.focus();
   };
+  const mirror = (layer: "under" | "over") => <Highlights text={text} parsed={parsed} layer={layer} onPlain={plain} />;
 
   const box = (
     <div

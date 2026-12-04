@@ -16,6 +16,7 @@ import { AllProjectsView } from "./ui/AllProjectsView";
 import { ProjectActionsProvider } from "./ui/projectActions";
 import { InboxView, ProjectView, TodayView, type OpenMode } from "./ui/Views";
 import { NewProjectPage } from "./ui/NewProjectPage";
+import { InlineAddProvider } from "./ui/InlineAddTask";
 
 export function App() {
   const { state } = useStore();
@@ -138,20 +139,23 @@ export function App() {
       />
       <main className={`my-2 mr-2 min-w-0 flex-1 rounded-2xl border border-line bg-surface shadow-raised ${view.kind === "calendar" ? "overflow-hidden px-5 pb-4 pt-6 sm:px-6" : "overflow-y-auto px-5 py-7 sm:px-8 sm:py-10"}`}>
         <div className={view.kind === "calendar" ? "h-full" : "mx-auto max-w-[720px]"}>
-          {view.kind === "inbox" && <InboxView onOpen={openTask} onAdd={() => openQuick({ projectId: INBOX_ID })} paused={!!open || quick || showSettings} />}
-          {view.kind === "today" && <TodayView onOpen={openTask} />}
-          {view.kind === "calendar" && <CalendarView onOpen={setOpen} onQuickAdd={(d) => openQuick(d)} />}
-          {view.kind === "stats" && <StatsView settings={settings} />}
-          {view.kind === "projects" && <AllProjectsView onOpen={(id) => setView({ kind: "project", id })} />}
-          {view.kind === "project" && <ProjectView projectId={view.id} onOpen={openTask} />}
-          {view.kind === "newProject" && (
-            <NewProjectPage
-              parentId={view.parentId}
-              onCreated={(id) => setView({ kind: "project", id })}
-              onCancel={() => setView(view.back)}
-              paused={!!open || quick || showSettings}
-            />
-          )}
+          {/* One inline Add task field open at a time; a new view starts with none open. */}
+          <InlineAddProvider key={view.kind === "project" ? view.id : view.kind}>
+            {view.kind === "inbox" && <InboxView onOpen={openTask} paused={!!open || quick || showSettings} />}
+            {view.kind === "today" && <TodayView onOpen={openTask} />}
+            {view.kind === "calendar" && <CalendarView onOpen={setOpen} onQuickAdd={(d) => openQuick(d)} />}
+            {view.kind === "stats" && <StatsView settings={settings} />}
+            {view.kind === "projects" && <AllProjectsView onOpen={(id) => setView({ kind: "project", id })} />}
+            {view.kind === "project" && <ProjectView projectId={view.id} onOpen={openTask} />}
+            {view.kind === "newProject" && (
+              <NewProjectPage
+                parentId={view.parentId}
+                onCreated={(id) => setView({ kind: "project", id })}
+                onCancel={() => setView(view.back)}
+                paused={!!open || quick || showSettings}
+              />
+            )}
+          </InlineAddProvider>
         </div>
       </main>
       {quick && <QuickAdd defaults={quickDefaults ?? defaults} onClose={() => { setQuick(false); setQuickDefaults(null); }} />}

@@ -1,7 +1,7 @@
-import { Ellipsis, Plus } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addSection, deadlinesSoon, hiddenProjectIds, doneToday, inboxTasks, localDate, placeTask, projectTasks, renameProject, setProjectColor, setProjectDescription, todayTasks, updateTask } from "../model/db";
-import { PROJECT_DESCRIPTION_MAX, type Priority, type Project, type Task } from "../model/types";
+import { INBOX_ID, PROJECT_DESCRIPTION_MAX, type Priority, type Project, type Task } from "../model/types";
 import { useStore } from "../store";
 import { ColorPicker } from "./ColorPicker";
 import { Backdrop, Dot, GroupHeader, ICON, ViewTitle } from "./common";
@@ -9,6 +9,7 @@ import { longDate } from "./format";
 import { TASK_MIME } from "./ProjectSidebar";
 import { ProjectMenu } from "./ProjectMenu";
 import { useProjectActions } from "./projectActions";
+import { InlineAddTask } from "./InlineAddTask";
 import { TaskRow, type RowContext } from "./TaskRow";
 
 /** How a task detail opens: plain, with Move to showing, or with the Due field open. */
@@ -108,7 +109,7 @@ const isTyping = (e: KeyboardEvent) => {
   return !!el.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey;
 };
 
-export function InboxView({ onOpen, onAdd, paused }: { onOpen: OnOpen; onAdd: () => void; paused: boolean }) {
+export function InboxView({ onOpen, paused }: { onOpen: OnOpen; paused: boolean }) {
   const { state, apply } = useStore();
   const tasks = inboxTasks(state);
   const [selected, setSelected] = useState<string | null>(null);
@@ -149,7 +150,7 @@ export function InboxView({ onOpen, onAdd, paused }: { onOpen: OnOpen; onAdd: ()
       <div className="mt-5">
         <List tasks={tasks} onOpen={onOpen} context="inbox" selected={selected ? current : null} onHover={setSelected} empty="Inbox zero. Press Q to capture something." />
       </div>
-      <AddTaskLine onClick={onAdd} />
+      <InlineAddTask slot="inbox" defaults={{ projectId: INBOX_ID }} />
       {tasks.length > 0 && (
         <div className="mt-8 flex flex-wrap gap-4 text-xs text-ink-muted">
           <span>
@@ -167,15 +168,6 @@ export function InboxView({ onOpen, onAdd, paused }: { onOpen: OnOpen; onAdd: ()
         </div>
       )}
     </>
-  );
-}
-
-function AddTaskLine({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="mt-3 flex h-8 items-center gap-2 rounded-md text-ink-muted hover:text-ink">
-      <Plus {...ICON} />
-      Add task
-    </button>
   );
 }
 
@@ -210,7 +202,8 @@ export function TodayView({ onOpen }: { onOpen: OnOpen }) {
         </>
       )}
       <GroupHeader>Today</GroupHeader>
-      <List tasks={todays} onOpen={onOpen} context="today" empty="Nothing due today. Press Q to plan something." />
+      <List tasks={todays} onOpen={onOpen} context="today" empty="Nothing due today." />
+      <InlineAddTask slot="today" defaults={{ projectId: INBOX_ID, dueDate: today }} />
       {soon.length > 0 && (
         <>
           <GroupHeader>Deadlines soon</GroupHeader>
@@ -421,14 +414,16 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
       <ProjectTitle key={projectId} projectId={projectId} />
       {hiddenProjectIds(state).has(projectId) && <ArchivedNote projectId={projectId} />}
       <div className="mt-3">
-        <List tasks={unsectioned} target={{ projectId, sectionId: null }} empty={sections.length || subprojects.length ? undefined : "No tasks yet. Press Q to add one."} {...dnd} />
+        <List tasks={unsectioned} target={{ projectId, sectionId: null }} {...dnd} />
+        <InlineAddTask slot={`${projectId}:`} defaults={{ projectId }} />
       </div>
       {sections.map(({ section, tasks }) => (
         <div key={section.id}>
           <GroupHeader>
             {section.name} <span className="ml-1.5 font-normal">{tasks.length}</span>
           </GroupHeader>
-          <List tasks={tasks} target={{ projectId, sectionId: section.id }} empty="Drag tasks here." {...dnd} />
+          <List tasks={tasks} target={{ projectId, sectionId: section.id }} {...dnd} />
+          <InlineAddTask slot={`${projectId}:${section.id}`} defaults={{ projectId, sectionId: section.id }} />
         </div>
       ))}
       {subprojects.map((sp) => {
@@ -439,13 +434,15 @@ export function ProjectView({ projectId, onOpen }: { projectId: string; onOpen: 
               <Dot color={sp.color} />
               {sp.name}
             </h2>
-            <List tasks={u} target={{ projectId: sp.id, sectionId: null }} empty={ss.length ? undefined : "No tasks yet."} {...dnd} />
+            <List tasks={u} target={{ projectId: sp.id, sectionId: null }} {...dnd} />
+            <InlineAddTask slot={`${sp.id}:`} defaults={{ projectId: sp.id }} />
             {ss.map(({ section, tasks }) => (
               <div key={section.id}>
                 <GroupHeader>
                   {section.name} <span className="ml-1.5 font-normal">{tasks.length}</span>
                 </GroupHeader>
                 <List tasks={tasks} target={{ projectId: sp.id, sectionId: section.id }} {...dnd} />
+                <InlineAddTask slot={`${sp.id}:${section.id}`} defaults={{ projectId: sp.id, sectionId: section.id }} />
               </div>
             ))}
           </div>
